@@ -137,6 +137,20 @@ class TestOutlierDetectionAndRanking(unittest.TestCase):
         self.assertGreater(s_rep["deterministic_total"], s_out["deterministic_total"])
         self.assertGreater(s_rep["breakdown"]["repeatability"], s_out["breakdown"]["repeatability"])
 
+        # 5. Viral hit pushed out of newest 15 uploads by frequent low-view uploads -> still single_viral_outlier
+        stale_hit_recent = [
+            {"view_count": 900, "published_at": "2026-12-01T00:00:00Z", "format_estimate": "shorts"},
+            {"view_count": 1_100, "published_at": "2026-11-30T00:00:00Z", "format_estimate": "shorts"},
+            {"view_count": 650, "published_at": "2026-11-29T00:00:00Z", "format_estimate": "shorts"},
+            {"view_count": 1_200, "published_at": "2026-11-28T00:00:00Z", "format_estimate": "shorts"},
+        ]
+        stale_rm = analyze_recent_uploads(
+            stale_hit_recent, target_format="shorts", success_view_threshold=100_000, now=REF_NOW
+        )
+        cls_stale, stale_reason = classify_channel_pattern(out_ch, out_v, out_vm, stale_rm)
+        self.assertEqual(cls_stale, "single_viral_outlier")
+        self.assertIn("not repeated", stale_reason.lower())
+
         ranked = sort_candidates(
             [
                 {"id": "outlier", "best_video": out_v, "metrics": out_vm, "repeatability": out_rm, "classification": cls_out, "deterministic_score": s_out},

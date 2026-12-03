@@ -288,14 +288,24 @@ def classify_channel_pattern(
             DEFAULT_SHORTS_MIN_VIEWS if v_format == "shorts" else DEFAULT_LONG_MIN_VIEWS
         )
 
-        # Single viral outlier: views concentrated in 1 video, low median, >= 3 videos uploaded.
+        # Single viral outlier: either top video dominates the recent sample OR the
+        # discovered viral hit is no longer repeated across >=3 newer uploads (0 recent hits, tiny median).
+        best_views = video.get("view_count") or 0
         if (
             n_analyzed >= 3
             and succ_count <= 1
-            and top_share is not None
-            and top_share >= 0.72
             and median_views < threshold * 0.25
+            and (
+                (top_share is not None and top_share >= 0.72)
+                or (succ_count == 0 and best_views >= threshold)
+            )
         ):
+            if succ_count == 0 and best_views >= threshold:
+                return (
+                    "single_viral_outlier",
+                    f"Discovered hit ({best_views:,} views) was not repeated across the {n_analyzed} newest uploads "
+                    f"(0 uploads >= {threshold:,}; median {median_views:,} views).",
+                )
             return (
                 "single_viral_outlier",
                 f"Top video accounts for {top_share * 100:.0f}% of recent views ({n_analyzed} uploads analyzed); "
