@@ -1,0 +1,124 @@
+{
+  "kind": "youtube#channelListResponse",
+  "items": [
+    {
+      "id": "UC_REP_SHORTS_0000000001",
+      "snippet": {
+        "title": "BounceLab Sim",
+        "customUrl": "@bouncelabsim",
+        "description": "Daily procedural bouncing ball physics loops.",
+        "publishedAt": "2026-08-15T10:00:00Z",
+        "country": "US",
+        "defaultLanguage": "en"
+      },
+      "contentDetails": {
+        "relatedPlaylists": { "uploads": "UU_REP_SHORTS_0000000001" }
+      },
+      "statistics": {
+        "viewCount": "3950000",
+        "subscriberCount": "4200",
+        "hiddenSubscriberCount": false,
+        "videoCount": "18"
+      }
+    },
+    {
+      "id": "UC_OUTLIER_0000000000002",
+      "snippet": {
+        "title": "OneShot Marbles",
+        "customUrl": "@oneshotmarbles",
+        "description": "Random marble videos.",
+        "publishedAt": "2024-02-01T10:00:00Z",
+        "country": "GB",
+        "defaultLanguage": "en"
+      },
+      "contentDetails": {
+        "relatedPlaylists": { "uploads": "UU_OUTLIER_0000000000002" }
+      },
+      "statistics": {
+        "viewCount": "1850000",
+        "subscriberCount": "3100",
+        "hiddenSubscriberCount": false,
+        "videoCount": "42"
+      }
+    },
+    {
+      "id": "UC_BIG_ESTABLISHED_00003",
+      "snippet": {
+        "title": "MegaSim Studios",
+        "customUrl": "@megasimstudios",
+        "description": "Large established simulation studio.",
+        "publishedAt": "2019-05-10T10:00:00Z",
+        "country": "US",
+        "defaultLanguage": "en"
+      },
+      "contentDetails": {
+        "relatedPlaylists": { "uploads": "UU_BIG_ESTABLISHED_00003" }
+      },
+      "statistics": {
+        "viewCount": "120000000",
+        "subscriberCount": "450000",
+        "hiddenSubscriberCount": false,
+        "videoCount": "310"
+      }
+    },
+    {
+      "id": "UC_HIDDEN_SUBS_000000004",
+      "snippet": {
+        "title": "Mystery Sim",
+        "customUrl": "@mysterysim",
+        "description": "Physics experiments with hidden sub count.",
+        "publishedAt": "2026-10-01T10:00:00Z",
+        "country": "DE",
+        "defaultLanguage": "en"
+      },
+      "contentDetails": {
+        "relatedPlaylists": { "uploads": "UU_HIDDEN_SUBS_000000004" }
+      },
+      "statistics": {
+        "viewCount": "1200000",
+        "hiddenSubscriberCount": true,
+        "videoCount": "12"
+      }
+    },
+    {
+      "id": "UC_MICRO_NEW_00000000005",
+      "snippet": {
+        "title": "MicroAnatomy 3D",
+        "customUrl": "@microanatomy3d",
+        "description": "Short 3D anatomy visual explainers.",
+        "publishedAt": "2026-10-15T10:00:00Z",
+        "country": "CA",
+        "defaultLanguage": "en"
+      },
+      "contentDetails": {
+        "relatedPlaylists": { "uploads": "UU_MICRO_NEW_00000000005" }
+      },
+      "statistics": {
+        "viewCount": "2840000",
+        "subscriberCount": "860",
+        "hiddenSubscriberCount": false,
+        "videoCount": "9"
+      }
+    },
+    {
+      "id": "UC_LONG_EDUC_00000000006",
+      "snippet": {
+        "title": "Ancient Blueprint 3D",
+        "customUrl": "@ancientblueprint3d",
+        "description": "3D engineering breakdowns of ancient structures.",
+        "publishedAt": "2025-12-20T10:00:00Z",
+        "country": "US",
+        "defaultLanguage": "en"
+      },
+      "contentDetails": {
+        "relatedPlaylists": { "uploads": "UU_LONG_EDUC_00000000006" }
+      },
+      "statistics": {
+        "viewCount": "910000",
+        "subscriberCount": "8400",
+        "hiddenSubscriberCount": false,
+        "videoCount": "14"
+      }
+    }
+  ]
+}

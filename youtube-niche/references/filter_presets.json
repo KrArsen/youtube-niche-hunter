@@ -1,0 +1,74 @@
+{
+  "version": "1.0",
+  "defaults": {
+    "mode": "discover",
+    "content_format": "all",
+    "max_subscribers": 50000,
+    "min_views_shorts": 100000,
+    "min_views_long": 50000,
+    "published_within_days": 30,
+    "depth": "quick",
+    "max_results": 5
+  },
+  "presets": {
+    "subscribers": [
+      { "id": "up_to_1k", "label_ru": "До 1 000 подписчиков", "label_en": "Up to 1,000 subscribers", "max_subscribers": 1000 },
+      { "id": "up_to_5k", "label_ru": "До 5 000 подписчиков", "label_en": "Up to 5,000 subscribers", "max_subscribers": 5000 },
+      { "id": "up_to_10k", "label_ru": "До 10 000 подписчиков", "label_en": "Up to 10,000 subscribers", "max_subscribers": 10000 },
+      { "id": "up_to_50k", "label_ru": "До 50 000 подписчиков", "label_en": "Up to 50,000 subscribers", "max_subscribers": 50000 },
+      { "id": "custom", "label_ru": "Свой диапазон", "label_en": "Custom range", "custom": true },
+      { "id": "unlimited", "label_ru": "Без ограничений", "label_en": "No limit", "max_subscribers": null }
+    ],
+    "video_views": [
+      { "label": "10K", "value": 10000 },
+      { "label": "50K", "value": 50000 },
+      { "label": "100K", "value": 100000 },
+      { "label": "500K", "value": 500000 },
+      { "label": "1M", "value": 1000000 },
+      { "label": "5M", "value": 5000000 },
+      { "label": "10M", "value": 10000000 }
+    ],
+    "channel_age_days": [
+      { "label_ru": "До 30 дней", "label_en": "Within last 30 days", "days": 30 },
+      { "label_ru": "До 90 дней", "label_en": "Within last 90 days", "days": 90 },
+      { "label_ru": "До 180 дней", "label_en": "Within last 180 days", "days": 180 },
+      { "label_ru": "До 1 года", "label_en": "Within last year", "days": 365 },
+      { "label_ru": "Свой диапазон дат", "label_en": "Custom date range", "custom": true },
+      { "label_ru": "Любой возраст", "label_en": "Any age", "days": null }
+    ],
+    "published_within_days": [
+      { "label_ru": "Последние 7 дней", "label_en": "Last 7 days", "days": 7 },
+      { "label_ru": "Последние 14 дней", "label_en": "Last 14 days", "days": 14 },
+      { "label_ru": "Последние 30 дней (по умолчанию)", "label_en": "Last 30 days (default)", "days": 30 },
+      { "label_ru": "Последние 90 дней", "label_en": "Last 90 days", "days": 90 },
+      { "label_ru": "Последние 180 дней", "label_en": "Last 180 days", "days": 180 },
+      { "label_ru": "Свой диапазон дат", "label_en": "Custom date range", "custom": true }
+    ],
+    "channel_videos": [
+      { "label_ru": "До 10 видео", "label_en": "Max 10 videos", "max_videos": 10 },
+      { "label_ru": "До 30 видео", "label_en": "Max 30 videos", "max_videos": 30 },
+      { "label_ru": "До 50 видео", "label_en": "Max 50 videos", "max_videos": 50 },
+      { "label_ru": "До 100 видео", "label_en": "Max 100 videos", "max_videos": 100 },
+      { "label_ru": "Свой диапазон", "label_en": "Custom range", "custom": true },
+      { "label_ru": "Любое количество", "label_en": "Any number", "max_videos": null }
+    ],
+    "content_language": [
+      { "code": "en", "label_ru": "Английский (en)", "label_en": "English (en)" },
+      { "code": "ru", "label_ru": "Русский (ru)", "label_en": "Russian (ru)" },
+      { "code": "es", "label_ru": "Испанский (es)", "label_en": "Spanish (es)" },
+      { "code": "pt", "label_ru": "Португальский (pt)", "label_en": "Portuguese (pt)" },
+      { "code": "hi", "label_ru": "Хинди (hi)", "label_en": "Hindi (hi)" },
+      { "code": "custom", "label_ru": "Другой язык (ISO-код)", "label_en": "Custom ISO 639-1 code" },
+      { "code": null, "label_ru": "Любой язык", "label_en": "Any language" }
+    ],
+    "production_method": ["ai", "code", "hybrid", "faceless", "any"],
+    "automation_potential": ["high", "medium_or_higher", "any"],
+    "production_complexity": ["low", "medium_or_lower", "any"],
+    "search_depth": {
+      "quick": { "search_requests": 5, "approx_quota_units": 550, "label_ru": "Быстрый (~5 запросов)", "label_en": "Quick (~5 requests)" },
+      "standard": { "search_requests": 15, "approx_quota_units": 1600, "label_ru": "Стандартный (~15 запросов)", "label_en": "Standard (~15 requests)" },
+      "deep": { "search_requests": 30, "approx_quota_units": 3200, "label_ru": "Глубокий (~30 запросов)", "label_en": "Deep (~30 requests)" }
+    },
+    "results_count": [5, 10, 20]
+  }
+}

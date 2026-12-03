@@ -1,0 +1,238 @@
+{
+  "version": "1.0",
+  "notes": "Rotating query bank for automatic discovery. Interleaves structured visual/automatable niches with open exploratory queries that do not mention AI or automation.",
+  "categories": [
+    {
+      "id": "ai_animations",
+      "label": "AI animations",
+      "shorts": [
+        "3d character story #shorts",
+        "animated short film fantasy #shorts",
+        "talking animal animated story #shorts"
+      ],
+      "long": [
+        "animated short film sci fi story",
+        "visual animated story fantasy universe"
+      ]
+    },
+    {
+      "id": "3d_simulations",
+      "label": "3D simulations",
+      "shorts": [
+        "3d anatomy animation how it works #shorts",
+        "3d medical animation explained #shorts",
+        "3d engineering animation mechanism #shorts"
+      ],
+      "long": [
+        "3d animation how it works engineering",
+        "3d simulation inside machine explained"
+      ]
+    },
+    {
+      "id": "roblox_minecraft",
+      "label": "Roblox and Minecraft",
+      "shorts": [
+        "roblox obby animation #shorts",
+        "minecraft physics simulation #shorts",
+        "minecraft evolution timelapse #shorts"
+      ],
+      "long": [
+        "minecraft 100 players simulation experiment",
+        "roblox animation movie story"
+      ]
+    },
+    {
+      "id": "procedural_animations",
+      "label": "Procedural animations",
+      "shorts": [
+        "bouncing ball simulation music #shorts",
+        "procedural animation coding #shorts",
+        "particle simulation satisfying #shorts"
+      ],
+      "long": [
+        "procedural animation simulation coding experiment",
+        "cellular automata evolution simulation"
+      ]
+    },
+    {
+      "id": "physics_simulations",
+      "label": "Physics simulations",
+      "shorts": [
+        "physics simulation marbles #shorts",
+        "fluid simulation blender #shorts",
+        "gravity simulation planets #shorts"
+      ],
+      "long": [
+        "physics simulation crash destruction test",
+        "solar system gravity simulation experiment"
+      ]
+    },
+    {
+      "id": "animated_education",
+      "label": "Animated education",
+      "shorts": [
+        "what happens if science animation #shorts",
+        "visual math geometry explained #shorts",
+        "how human body works animation #shorts"
+      ],
+      "long": [
+        "science explained simple animation",
+        "visual math paradox explained"
+      ]
+    },
+    {
+      "id": "historical_storytelling",
+      "label": "Historical storytelling",
+      "shorts": [
+        "ancient history story animation #shorts",
+        "day in the life medieval history #shorts",
+        "untold history facts map #shorts"
+      ],
+      "long": [
+        "ancient history animated documentary",
+        "what life was really like in history"
+      ]
+    },
+    {
+      "id": "animal_stories",
+      "label": "Animal stories",
+      "shorts": [
+        "animal rescue animated story #shorts",
+        "cat story animation emotional #shorts",
+        "wildlife facts survival #shorts"
+      ],
+      "long": [
+        "amazing animal survival documentary facts",
+        "animated cat adventure story"
+      ]
+    },
+    {
+      "id": "data_visualizations",
+      "label": "Data visualizations",
+      "shorts": [
+        "bar chart race timeline #shorts",
+        "map animation country stats #shorts",
+        "population timeline visualization #shorts"
+      ],
+      "long": [
+        "data visualization timeline history countries",
+        "world map animation statistics evolution"
+      ]
+    },
+    {
+      "id": "automated_comparisons",
+      "label": "Automated comparisons",
+      "shorts": [
+        "size comparison 3d universe #shorts",
+        "speed comparison vehicles 3d #shorts",
+        "power level comparison timeline #shorts"
+      ],
+      "long": [
+        "3d size comparison scale animation",
+        "evolution comparison timeline 1900 to 2026"
+      ]
+    },
+    {
+      "id": "faceless_documentaries",
+      "label": "Faceless documentaries",
+      "shorts": [
+        "deep ocean mystery facts #shorts",
+        "space discovery terrifying facts #shorts",
+        "forgotten invention story #shorts"
+      ],
+      "long": [
+        "mini documentary mystery explained",
+        "deep sea creatures documentary facts"
+      ]
+    },
+    {
+      "id": "satisfying_content",
+      "label": "Satisfying content",
+      "shorts": [
+        "oddly satisfying 3d loop #shorts",
+        "domino chain reaction simulation #shorts",
+        "hydraulic press vs experiment #shorts"
+      ],
+      "long": [
+        "satisfying 3d animation loop compilation",
+        "marble run race tournament simulation"
+      ]
+    },
+    {
+      "id": "unusual_visual_formats",
+      "label": "Unusual visual formats",
+      "shorts": [
+        "optical illusion brain test #shorts",
+        "spot the difference visual puzzle #shorts",
+        "x ray view inside object #shorts"
+      ],
+      "long": [
+        "visual brain teaser quiz challenge",
+        "impossible geometry optical illusion explained"
+      ]
+    },
+    {
+      "id": "emerging_formats",
+      "label": "Emerging content formats",
+      "shorts": [
+        "ai vs human simulation challenge #shorts",
+        "evolution simulator day 1 to 100 #shorts",
+        "would you survive scenario animation #shorts"
+      ],
+      "long": [
+        "ecosystem evolution simulator 1000 years",
+        "survival scenario simulation explained"
+      ]
+    }
+  ],
+  "exploratory": [
+    {
+      "id": "visual_curiosity",
+      "shorts": [
+        "why does this happen #shorts",
+        "secret detail you missed #shorts",
+        "nobody talks about this fact #shorts"
+      ],
+      "long": [
+        "weird phenomenon explained simply",
+        "the hidden mechanics behind everyday objects"
+      ]
+    },
+    {
+      "id": "story_and_scenarios",
+      "shorts": [
+        "what would happen if #shorts",
+        "true survival story #shorts",
+        "creepy true story animated #shorts"
+      ],
+      "long": [
+        "what would happen if earth scenario",
+        "true survival story animated breakdown"
+      ]
+    },
+    {
+      "id": "interactive_and_quizzes",
+      "shorts": [
+        "geography quiz guess the country #shorts",
+        "test your hearing frequency #shorts",
+        "only 1 percent can solve #shorts"
+      ],
+      "long": [
+        "general knowledge visual quiz challenge",
+        "guess the country by clues game"
+      ]
+    },
+    {
+      "id": "micro_experiments",
+      "shorts": [
+        "under microscope zoomed in #shorts",
+        "timelapse 30 days experiment #shorts",
+        "before and after restoration #shorts"
+      ],
+      "long": [
+        "30 day timelapse experiment growth",
+        "things under electron microscope explained"
+      ]
+    }
+  ]
+}

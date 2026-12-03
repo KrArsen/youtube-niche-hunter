@@ -1,0 +1,46 @@
+{
+  "kind": "youtube#searchListResponse",
+  "pageInfo": { "totalResults": 8, "resultsPerPage": 8 },
+  "items": [
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_rep_001" },
+      "snippet": { "channelId": "UC_REP_SHORTS_0000000001", "title": "Bouncing Ball Physics Level 99 #shorts" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_rep_002" },
+      "snippet": { "channelId": "UC_REP_SHORTS_0000000001", "title": "Bouncing Ball Gravity Loop #shorts" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_out_001" },
+      "snippet": { "channelId": "UC_OUTLIER_0000000000002", "title": "Lucky Viral Marble Drop #shorts" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_big_001" },
+      "snippet": { "channelId": "UC_BIG_ESTABLISHED_00003", "title": "Huge Channel Simulation #shorts" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_hid_001" },
+      "snippet": { "channelId": "UC_HIDDEN_SUBS_000000004", "title": "Hidden Subs Physics Clip #shorts" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_micro_001" },
+      "snippet": { "channelId": "UC_MICRO_NEW_00000000005", "title": "3D Anatomy Inside Heart #shorts" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_long_001" },
+      "snippet": { "channelId": "UC_LONG_EDUC_00000000006", "title": "How Ancient Aqueducts Worked in 3D" }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "id": { "kind": "youtube#video", "videoId": "vid_old_001" },
+      "snippet": { "channelId": "UC_MICRO_NEW_00000000005", "title": "Older Video Beyond 30 Days #shorts" }
+    }
+  ]
+}

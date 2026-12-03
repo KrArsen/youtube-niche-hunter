@@ -1,0 +1,42 @@
+{
+  "UU_REP_SHORTS_0000000001": {
+    "kind": "youtube#playlistItemListResponse",
+    "items": [
+      { "contentDetails": { "videoId": "vid_rep_001" } },
+      { "contentDetails": { "videoId": "vid_rep_002" } },
+      { "contentDetails": { "videoId": "vid_rep_003" } },
+      { "contentDetails": { "videoId": "vid_rep_004" } }
+    ]
+  },
+  "UU_OUTLIER_0000000000002": {
+    "kind": "youtube#playlistItemListResponse",
+    "items": [
+      { "contentDetails": { "videoId": "vid_out_001" } },
+      { "contentDetails": { "videoId": "vid_out_002" } },
+      { "contentDetails": { "videoId": "vid_out_003" } },
+      { "contentDetails": { "videoId": "vid_out_004" } }
+    ]
+  },
+  "UU_MICRO_NEW_00000000005": {
+    "kind": "youtube#playlistItemListResponse",
+    "items": [
+      { "contentDetails": { "videoId": "vid_micro_001" } },
+      { "contentDetails": { "videoId": "vid_micro_002" } },
+      { "contentDetails": { "videoId": "vid_micro_003" } }
+    ]
+  },
+  "UU_LONG_EDUC_00000000006": {
+    "kind": "youtube#playlistItemListResponse",
+    "items": [
+      { "contentDetails": { "videoId": "vid_long_001" } },
+      { "contentDetails": { "videoId": "vid_long_002" } },
+      { "contentDetails": { "videoId": "vid_long_003" } }
+    ]
+  },
+  "UU_HIDDEN_SUBS_000000004": {
+    "kind": "youtube#playlistItemListResponse",
+    "items": [
+      { "contentDetails": { "videoId": "vid_hid_001" } }
+    ]
+  }
+}

@@ -1,0 +1,639 @@
+"""Breakout detection, repeatability validation, and transparent opportunity scoring.
+
+Separates deterministic quantitative metrics (0-65 points) from qualitative
+LLM automation assessments (0-35 points) for a transparent 0-100 opportunity score.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import math
+import statistics
+from typing import Any, Dict, List, Optional, Tuple
+
+from filters import (
+    DEFAULT_LONG_MIN_VIEWS,
+    DEFAULT_SHORTS_MIN_VIEWS,
+    RankingPreferences,
+    StrictFilters,
+    parse_iso_datetime,
+    subscriber_rounding_bounds,
+)
+
+
+def _clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))
+
+
+def _log_scale_score(value: float, low_ref: float, high_ref: float, max_points: float) -> float:
+    """Smooth logarithmic scaling from low_ref (0 pts) to high_ref (max_points)."""
+    if value <= 0 or high_ref <= low_ref:
+        return 0.0
+    if value <= low_ref:
+        return round(max_points * 0.15 * (value / low_ref), 2) if low_ref > 0 else 0.0
+    num = math.log10(value) - math.log10(low_ref)
+    den = math.log10(high_ref) - math.log10(low_ref)
+    ratio = _clamp(num / den, 0.0, 1.0)
+    return round(max_points * (0.15 + 0.85 * ratio), 2)
+
+
+def compute_video_metrics(
+    video: Dict[str, Any],
+    channel: Dict[str, Any],
+    *,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Calculate deterministic video & channel breakout metrics.
+
+    Note: avg_views_per_day_since_pub is lifetime average views/day since
+    publication, NOT instantaneous current view velocity.
+    """
+    ref_now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    views = video.get("view_count")
+    subs = channel.get("subscriber_count")
+    subs_hidden = bool(channel.get("subscriber_count_hidden", False))
+
+    # Publication age
+    pub_raw = video.get("published_at")
+    video_age_days: Optional[float] = None
+    avg_views_per_day: Optional[float] = None
+    if pub_raw:
+        delta_seconds = max(0.0, (ref_now - parse_iso_datetime(pub_raw)).total_seconds())
+        video_age_days = round(delta_seconds / 86400.0, 2)
+        if views is not None:
+            # Floor age to 1.0 day to prevent extreme extrapolation on <24h uploads.
+            avg_views_per_day = round(float(views) / max(video_age_days, 1.0), 1)
+
+    # Channel creation age
+    ch_pub_raw = channel.get("published_at")
+    channel_age_days: Optional[int] = None
+    if ch_pub_raw:
+        ch_delta = max(0.0, (ref_now - parse_iso_datetime(ch_pub_raw)).total_seconds())
+        channel_age_days = int(ch_delta // 86400)
+
+    # Views-to-subscribers ratio (never divide by 0, never treat hidden as 0)
+    ratio: Optional[float] = None
+    ratio_note: Optional[str] = None
+    if views is None:
+        ratio_note = "video view count unavailable"
+    elif subs is None:
+        ratio_note = "subscriber count hidden" if subs_hidden else "subscriber count unavailable"
+    elif subs == 0:
+        ratio = None
+        ratio_note = "0 reported subscribers; raw ratio undefined"
+    else:
+        ratio = round(float(views) / float(subs), 2)
+
+    # Subscriber rounding disclosure
+    sub_bounds: Optional[List[int]] = None
+    sub_is_rounded = False
+    if subs is not None:
+        lo, hi, is_rounded = subscriber_rounding_bounds(subs)
+        sub_bounds = [lo, hi]
+        sub_is_rounded = is_rounded
+
+    return {
+        "video_age_days": video_age_days,
+        "avg_views_per_day_since_pub": avg_views_per_day,
+        "avg_views_per_day_note": "Lifetime average since publication, not live velocity.",
+        "channel_age_days": channel_age_days,
+        "views_to_subs_ratio": ratio,
+        "views_to_subs_ratio_note": ratio_note,
+        "subscriber_count_bounds": sub_bounds,
+        "subscriber_count_is_rounded": sub_is_rounded,
+    }
+
+
+def analyze_recent_uploads(
+    recent_videos: List[Dict[str, Any]],
+    *,
+    target_format: str = "all",
+    success_view_threshold: Optional[int] = None,
+    channel_published_at: Optional[str] = None,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Compute repeatability, upload frequency, concentration, and pivot signals."""
+    ref_now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+
+    # Separate format-aligned uploads so Shorts and long-form are never equated.
+    if target_format in ("shorts", "long"):
+        scoped = [v for v in recent_videos if v.get("format_estimate") == target_format]
+        # Fall back to all non-live videos only if none matched the heuristic tag.
+        if not scoped:
+            scoped = [v for v in recent_videos if v.get("format_estimate") != "live"]
+            format_scope_note = "no exact format-matched recent uploads; computed across all recent uploads"
+        else:
+            format_scope_note = f"computed on {len(scoped)} recent {target_format} uploads"
+    else:
+        scoped = [v for v in recent_videos if v.get("format_estimate") != "live"]
+        format_scope_note = f"computed across {len(scoped)} recent uploads (all formats)"
+
+    view_values = [v["view_count"] for v in scoped if isinstance(v.get("view_count"), int)]
+    pub_dates = sorted(
+        [parse_iso_datetime(v["published_at"]) for v in scoped if v.get("published_at")]
+    )
+
+    if not view_values:
+        return {
+            "recent_uploads_analyzed": 0,
+            "format_scope_note": format_scope_note,
+            "median_recent_views": None,
+            "max_recent_views": None,
+            "avg_recent_views": None,
+            "successful_recent_uploads_count": 0,
+            "success_view_threshold": success_view_threshold,
+            "top_video_view_share": None,
+            "consistency_score": 0.0,
+            "recent_upload_frequency_per_week": None,
+            "recent_strategy_start_date": None,
+            "possible_niche_pivot": False,
+            "niche_pivot_note": None,
+        }
+
+    # Determine format-appropriate success threshold if not passed explicitly.
+    if success_view_threshold is None:
+        shorts_count = sum(1 for v in scoped if v.get("format_estimate") == "shorts")
+        dominant_shorts = shorts_count >= max(1, len(scoped) / 2)
+        threshold = DEFAULT_SHORTS_MIN_VIEWS if (target_format == "shorts" or (target_format == "all" and dominant_shorts)) else DEFAULT_LONG_MIN_VIEWS
+    else:
+        threshold = success_view_threshold
+
+    median_views = int(round(statistics.median(view_values)))
+    max_views = max(view_values)
+    total_views = sum(view_values)
+    avg_views = round(total_views / len(view_values), 1)
+    successful_count = sum(1 for v in view_values if v >= threshold)
+
+    top_share = round(max_views / total_views, 3) if total_views > 0 else 1.0
+
+    # Consistency combines median-to-max ratio and fraction of videos reaching >= 25% of median.
+    if max_views > 0 and len(view_values) >= 2:
+        med_to_max = median_views / max_views
+        floor_line = max(1, int(median_views * 0.25))
+        above_floor_ratio = sum(1 for v in view_values if v >= floor_line) / len(view_values)
+        # Discount consistency if top video accounts for almost everything.
+        spread_factor = max(0.0, 1.0 - max(0.0, top_share - 0.5) * 1.6)
+        consistency = round(_clamp(0.5 * med_to_max + 0.25 * above_floor_ratio + 0.25 * spread_factor, 0.0, 1.0), 3)
+    elif len(view_values) == 1:
+        consistency = 0.0
+    else:
+        consistency = 0.0
+
+    # Upload frequency (uploads per week across observed recent upload span)
+    upload_freq: Optional[float] = None
+    strategy_start: Optional[str] = None
+    possible_pivot = False
+    pivot_note: Optional[str] = None
+
+    if pub_dates:
+        earliest_recent = pub_dates[0]
+        latest_recent = pub_dates[-1]
+        strategy_start = earliest_recent.date().isoformat()
+
+        if len(pub_dates) >= 2:
+            span_days = max((latest_recent - earliest_recent).total_seconds() / 86400.0, 1.0)
+            upload_freq = round((len(pub_dates) - 1) / (span_days / 7.0), 2)
+        else:
+            age_since_only = max((ref_now - earliest_recent).total_seconds() / 86400.0, 7.0)
+            upload_freq = round(7.0 / age_since_only, 2)
+
+        # Distinguish channel creation date from recent content strategy start.
+        max_gap_days = 0.0
+        gap_resume_date: Optional[str] = None
+        for idx in range(1, len(pub_dates)):
+            gap = (pub_dates[idx] - pub_dates[idx - 1]).total_seconds() / 86400.0
+            if gap > max_gap_days:
+                max_gap_days = gap
+                gap_resume_date = pub_dates[idx].date().isoformat()
+
+        if max_gap_days >= 90 and gap_resume_date:
+            possible_pivot = True
+            strategy_start = gap_resume_date
+            pivot_note = (
+                f"Detected {int(max_gap_days)}-day upload hiatus before {gap_resume_date}; "
+                "current format may have started recently on an older channel."
+            )
+        elif channel_published_at:
+            ch_created = parse_iso_datetime(channel_published_at)
+            dormant_days = (earliest_recent - ch_created).total_seconds() / 86400.0
+            if dormant_days >= 180 and len(recent_videos) < 20:
+                possible_pivot = True
+                pivot_note = (
+                    f"Channel created {ch_created.date().isoformat()}, but observed uploads start "
+                    f"{earliest_recent.date().isoformat()} ({int(dormant_days)} days later) — possible pivot or dormant revival."
+                )
+
+    return {
+        "recent_uploads_analyzed": len(view_values),
+        "format_scope_note": format_scope_note,
+        "median_recent_views": median_views,
+        "max_recent_views": max_views,
+        "avg_recent_views": avg_views,
+        "successful_recent_uploads_count": successful_count,
+        "success_view_threshold": threshold,
+        "top_video_view_share": top_share,
+        "consistency_score": consistency,
+        "recent_upload_frequency_per_week": upload_freq,
+        "recent_strategy_start_date": strategy_start,
+        "possible_niche_pivot": possible_pivot,
+        "niche_pivot_note": pivot_note,
+    }
+
+
+def classify_channel_pattern(
+    channel: Dict[str, Any],
+    video: Dict[str, Any],
+    video_metrics: Dict[str, Any],
+    repeat_metrics: Optional[Dict[str, Any]],
+) -> Tuple[str, str]:
+    """Classify channel into one of the four breakout archetypes (or moderate_performer).
+
+    Returns (classification_code, explanation).
+    """
+    subs = channel.get("subscriber_count")
+    ch_age_days = video_metrics.get("channel_age_days")
+    ratio = video_metrics.get("views_to_subs_ratio")
+    v_format = video.get("format_estimate", "long")
+
+    # Format-calibrated ratio benchmarks (Shorts naturally get higher views/sub than long-form)
+    strong_ratio = 20.0 if v_format == "shorts" else 5.0
+    breakout_ratio = 8.0 if v_format == "shorts" else 2.5
+    established_subs = 100_000
+
+    # 1. Established channel check
+    if subs is not None and subs >= established_subs and (ratio is None or ratio < strong_ratio):
+        return (
+            "established_channel",
+            f"Large existing subscriber base ({subs:,}) without disproportionate small-channel breakout ratio.",
+        )
+    if (
+        subs is not None
+        and subs >= 50_000
+        and ch_age_days is not None
+        and ch_age_days >= 365
+        and (ratio is None or ratio < breakout_ratio)
+    ):
+        return (
+            "established_channel",
+            f"Mature channel ({subs:,} subs, {ch_age_days} days old) with standard ratio relative to audience size.",
+        )
+
+    # 2. Repeatability-backed classification (when recent uploads were fetched)
+    if repeat_metrics and repeat_metrics.get("recent_uploads_analyzed", 0) >= 2:
+        n_analyzed = repeat_metrics["recent_uploads_analyzed"]
+        succ_count = repeat_metrics.get("successful_recent_uploads_count", 0)
+        top_share = repeat_metrics.get("top_video_view_share")
+        median_views = repeat_metrics.get("median_recent_views") or 0
+        threshold = repeat_metrics.get("success_view_threshold") or (
+            DEFAULT_SHORTS_MIN_VIEWS if v_format == "shorts" else DEFAULT_LONG_MIN_VIEWS
+        )
+
+        # Single viral outlier: views concentrated in 1 video, low median, >= 3 videos uploaded.
+        if (
+            n_analyzed >= 3
+            and succ_count <= 1
+            and top_share is not None
+            and top_share >= 0.72
+            and median_views < threshold * 0.25
+        ):
+            return (
+                "single_viral_outlier",
+                f"Top video accounts for {top_share * 100:.0f}% of recent views ({n_analyzed} uploads analyzed); "
+                f"median recent views ({median_views:,}) remain low.",
+            )
+
+        # Repeatable high-performing format: multiple strong hits + broad distribution.
+        if (
+            succ_count >= 3
+            and (top_share is None or top_share < 0.65)
+            and median_views >= threshold * 0.35
+        ):
+            return (
+                "repeatable_high_performing_format",
+                f"{succ_count} of {n_analyzed} recent uploads hit >= {threshold:,} views "
+                f"(median {median_views:,}, top video share {(top_share or 0) * 100:.0f}%).",
+            )
+
+        # Emerging breakout channel: 2 hits, or strong breakout ratio with early momentum.
+        is_strong_ratio = (ratio is not None and ratio >= breakout_ratio) or (subs == 0)
+        if succ_count >= 2 or (is_strong_ratio and (top_share is None or top_share < 0.85)):
+            return (
+                "emerging_breakout_channel",
+                f"Strong early traction ({succ_count} high-performing recent uploads; "
+                f"views/subs ratio {ratio if ratio is not None else 'n/a'}).",
+            )
+
+        # If 2 uploads and 1 big hit: still emerging, not enough history to call outlier yet.
+        if n_analyzed < 3 and succ_count >= 1:
+            return (
+                "emerging_breakout_channel",
+                f"Only {n_analyzed} recent uploads available; early breakout signal requires monitoring.",
+            )
+
+        return (
+            "moderate_performer",
+            f"Recent uploads ({n_analyzed}) show modest consistency (median {median_views:,} views).",
+        )
+
+    # 3. Pre-validation classification (single video only)
+    if (ratio is not None and ratio >= breakout_ratio) or (subs == 0 and (video.get("view_count") or 0) >= 50_000):
+        return (
+            "emerging_breakout_channel",
+            "Breakout video-to-subscriber ratio detected; recent upload history not yet validated.",
+        )
+
+    return ("moderate_performer", "Standard performance based on single observed video.")
+
+
+def compute_deterministic_score(
+    channel: Dict[str, Any],
+    video: Dict[str, Any],
+    video_metrics: Dict[str, Any],
+    repeat_metrics: Optional[Dict[str, Any]],
+    classification: str,
+    *,
+    ranking_preferences: Optional[RankingPreferences] = None,
+) -> Dict[str, Any]:
+    """Calculate the deterministic portion (0-65 points) of the 0-100 Opportunity Score.
+
+    Weights (Section 11):
+    - Breakout performance: 0-30 points
+    - Recent performance:   0-20 points
+    - Repeatability:        0-15 points
+    (Qualitative LLM layers add Automation 0-25 + Low complexity 0-10 = 35 points.)
+    """
+    prefs = ranking_preferences or RankingPreferences()
+    v_format = video.get("format_estimate", "long")
+    is_shorts = v_format == "shorts"
+
+    views = video.get("view_count") or 0
+    subs = channel.get("subscriber_count")
+    ratio = video_metrics.get("views_to_subs_ratio")
+    avg_per_day = video_metrics.get("avg_views_per_day_since_pub") or 0.0
+    video_age_days = video_metrics.get("video_age_days")
+
+    # 1. Breakout performance (0-30 pts) — format-calibrated
+    # Shorts typically reach higher views/sub than long-form; calibrate separately!
+    if ratio is not None:
+        ratio_pts = _log_scale_score(
+            ratio,
+            low_ref=5.0 if is_shorts else 1.5,
+            high_ref=500.0 if is_shorts else 80.0,
+            max_points=24.0,
+        )
+    elif subs == 0 and views > 0:
+        ratio_pts = 22.0  # Strong breakout signal with 0 reported subs, capped slightly for uncertainty.
+    else:
+        # Hidden/unknown subscriber count: conservative mid-low credit, never inflated.
+        ratio_pts = 8.0
+
+    # Small-channel discovery bonus (0-6 pts)
+    if subs is None:
+        size_bonus = 1.5
+    elif subs <= 1_000:
+        size_bonus = 6.0
+    elif subs <= 5_000:
+        size_bonus = 5.0
+    elif subs <= 10_000:
+        size_bonus = 4.0
+    elif subs <= 50_000:
+        size_bonus = 2.5
+    else:
+        size_bonus = 0.5
+
+    breakout_points = round(_clamp(ratio_pts + size_bonus, 0.0, 30.0), 1)
+
+    # 2. Recent performance (0-20 pts) — format-calibrated views + lifetime avg/day + recency
+    views_pts = _log_scale_score(
+        float(views),
+        low_ref=50_000.0 if is_shorts else 20_000.0,
+        high_ref=5_000_000.0 if is_shorts else 1_500_000.0,
+        max_points=10.0,
+    )
+    pace_pts = _log_scale_score(
+        float(avg_per_day),
+        low_ref=2_000.0 if is_shorts else 800.0,
+        high_ref=250_000.0 if is_shorts else 75_000.0,
+        max_points=8.0,
+    )
+    if video_age_days is not None and video_age_days <= 14:
+        recency_pts = 2.0
+    elif video_age_days is not None and video_age_days <= 30:
+        recency_pts = 1.4
+    elif video_age_days is not None and video_age_days <= 90:
+        recency_pts = 0.7
+    else:
+        recency_pts = 0.2
+    recent_performance_points = round(_clamp(views_pts + pace_pts + recency_pts, 0.0, 20.0), 1)
+
+    # 3. Repeatability (0-15 pts)
+    if repeat_metrics and repeat_metrics.get("recent_uploads_analyzed", 0) >= 2:
+        succ = repeat_metrics.get("successful_recent_uploads_count", 0)
+        consistency = repeat_metrics.get("consistency_score", 0.0)
+        top_share = repeat_metrics.get("top_video_view_share") or 1.0
+        n_analyzed = repeat_metrics["recent_uploads_analyzed"]
+
+        hit_pts = min(succ, 5) * 1.8  # up to 9.0 pts
+        cons_pts = consistency * 6.0  # up to 6.0 pts
+        raw_repeat = hit_pts + cons_pts
+
+        if prefs.penalize_single_outlier and classification == "single_viral_outlier":
+            raw_repeat = min(raw_repeat, 3.0)
+        elif n_analyzed < 3:
+            # Few uploads -> cap repeatability until more data exists
+            raw_repeat = min(raw_repeat, 7.5)
+        elif top_share >= 0.75:
+            raw_repeat *= 0.65
+
+        repeatability_points = round(_clamp(raw_repeat, 0.0, 15.0), 1)
+    else:
+        # Recent uploads not yet validated or single upload only -> neutral conservative score
+        repeatability_points = 4.0
+
+    # Extra mild ranking preference adjustments
+    if prefs.prefer_repeatable and classification == "repeatable_high_performing_format":
+        repeatability_points = round(min(15.0, repeatability_points + 1.0), 1)
+
+    deterministic_total = round(
+        breakout_points + recent_performance_points + repeatability_points, 1
+    )
+
+    # Deterministic data confidence
+    confidence_reasons: List[str] = []
+    if subs is None:
+        confidence_reasons.append("subscriber count hidden or unavailable")
+    if video_metrics.get("subscriber_count_is_rounded"):
+        confidence_reasons.append("subscriber count rounded to 3 significant figures by YouTube")
+    if not repeat_metrics or repeat_metrics.get("recent_uploads_analyzed", 0) < 3:
+        confidence_reasons.append("fewer than 3 recent uploads analyzed")
+    if video.get("format_confidence") == "low" and is_shorts:
+        confidence_reasons.append("Shorts status inferred from duration only (no native API flag)")
+
+    if subs is None or not repeat_metrics or repeat_metrics.get("recent_uploads_analyzed", 0) < 2:
+        data_confidence = "Low"
+    elif len(confidence_reasons) >= 2:
+        data_confidence = "Medium"
+    else:
+        data_confidence = "High"
+
+    return {
+        "deterministic_total": deterministic_total,
+        "deterministic_max": 65.0,
+        "breakdown": {
+            "breakout_performance": breakout_points,
+            "breakout_max": 30.0,
+            "recent_performance": recent_performance_points,
+            "recent_performance_max": 20.0,
+            "repeatability": repeatability_points,
+            "repeatability_max": 15.0,
+        },
+        "data_confidence": data_confidence,
+        "confidence_notes": confidence_reasons,
+        "note": "Deterministic score (0-65) measures observed channel traction only, not probability of success.",
+    }
+
+
+def combine_opportunity_score(
+    deterministic_score: Dict[str, Any],
+    automation_potential_points: float,
+    low_complexity_points: float,
+    *,
+    metadata_only: bool = True,
+) -> Dict[str, Any]:
+    """Combine deterministic (0-65) and LLM qualitative (0-35) scores into 0-100 total.
+
+    Enforces confidence downgrade when analysis is metadata-only (Section 10).
+    """
+    det_total = float(deterministic_score["deterministic_total"])
+    auto_pts = round(_clamp(float(automation_potential_points), 0.0, 25.0), 1)
+    comp_pts = round(_clamp(float(low_complexity_points), 0.0, 10.0), 1)
+    qual_total = round(auto_pts + comp_pts, 1)
+    total = round(_clamp(det_total + qual_total, 0.0, 100.0), 1)
+
+    base_conf = deterministic_score.get("data_confidence", "Medium")
+    if metadata_only:
+        # Metadata-only qualitative assessment cannot be High confidence.
+        overall_confidence = "Low" if base_conf == "Low" else "Medium"
+    else:
+        overall_confidence = base_conf
+
+    return {
+        "opportunity_score": total,
+        "max_score": 100.0,
+        "deterministic_subtotal": det_total,
+        "qualitative_subtotal": qual_total,
+        "components": {
+            "breakout_performance": deterministic_score["breakdown"]["breakout_performance"],
+            "recent_performance": deterministic_score["breakdown"]["recent_performance"],
+            "repeatability": deterministic_score["breakdown"]["repeatability"],
+            "automation_potential": auto_pts,
+            "low_production_complexity": comp_pts,
+        },
+        "confidence": overall_confidence,
+        "analysis_basis": "metadata_only" if metadata_only else "media_inspected",
+        "disclaimer": "Opportunity score is a structured research heuristic, not a probability of success.",
+    }
+
+
+def sort_candidates(
+    candidates: List[Dict[str, Any]], preferences: RankingPreferences
+) -> List[Dict[str, Any]]:
+    """Sort scored candidate records deterministically according to RankingPreferences."""
+
+    def sort_key(item: Dict[str, Any]) -> Tuple[Any, ...]:
+        score = item.get("deterministic_score", {}).get("deterministic_total", 0.0)
+        metrics = item.get("metrics", {})
+        repeat = item.get("repeatability") or {}
+        views = item.get("best_video", {}).get("view_count") or 0
+        ratio = metrics.get("views_to_subs_ratio")
+        ratio_val = ratio if ratio is not None else -1.0
+        avg_day = metrics.get("avg_views_per_day_since_pub") or 0.0
+        rep_pts = item.get("deterministic_score", {}).get("breakdown", {}).get("repeatability", 0.0)
+        is_outlier = 1 if item.get("classification") == "single_viral_outlier" else 0
+        outlier_rank = -is_outlier if preferences.penalize_single_outlier else 0
+
+        if preferences.sort_by == "views_to_subs":
+            return (outlier_rank, ratio_val, score, views)
+        if preferences.sort_by == "views":
+            return (outlier_rank, views, score, ratio_val)
+        if preferences.sort_by == "avg_views_per_day":
+            return (outlier_rank, avg_day, score, views)
+        if preferences.sort_by == "repeatability":
+            return (outlier_rank, rep_pts, repeat.get("median_recent_views") or 0, score)
+        return (outlier_rank, score, views, ratio_val)
+
+    return sorted(candidates, key=sort_key, reverse=True)
+
+
+def compute_snapshot_delta(
+    previous_snapshot: Optional[Dict[str, Any]],
+    current_snapshot: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Compute observed growth delta between two distinct real snapshots.
+
+    Returns None if no earlier distinct snapshot exists — never fabricates growth.
+    """
+    if not previous_snapshot:
+        return None
+    prev_ts = previous_snapshot.get("observed_at")
+    curr_ts = current_snapshot.get("observed_at")
+    if not prev_ts or not curr_ts:
+        return None
+
+    dt_prev = parse_iso_datetime(prev_ts)
+    dt_curr = parse_iso_datetime(curr_ts)
+    hours_elapsed = (dt_curr - dt_prev).total_seconds() / 3600.0
+    if hours_elapsed <= 0.01:
+        return None
+
+    prev_views = previous_snapshot.get("top_video_views")
+    curr_views = current_snapshot.get("top_video_views")
+    same_video = (
+        previous_snapshot.get("top_video_id")
+        and previous_snapshot.get("top_video_id") == current_snapshot.get("top_video_id")
+    )
+    delta_top_views = (
+        (curr_views - prev_views)
+        if (same_video and prev_views is not None and curr_views is not None)
+        else None
+    )
+
+    prev_ch_views = previous_snapshot.get("channel_view_count")
+    curr_ch_views = current_snapshot.get("channel_view_count")
+    delta_ch_views = (
+        (curr_ch_views - prev_ch_views)
+        if (prev_ch_views is not None and curr_ch_views is not None)
+        else None
+    )
+
+    prev_subs = previous_snapshot.get("subscriber_count")
+    curr_subs = current_snapshot.get("subscriber_count")
+    delta_subs = (
+        (curr_subs - prev_subs)
+        if (prev_subs is not None and curr_subs is not None)
+        else None
+    )
+
+    days_elapsed = hours_elapsed / 24.0
+    observed_ch_views_per_day = (
+        round(delta_ch_views / days_elapsed, 1)
+        if (delta_ch_views is not None and days_elapsed >= 0.04)
+        else None
+    )
+    observed_top_views_per_day = (
+        round(delta_top_views / days_elapsed, 1)
+        if (delta_top_views is not None and days_elapsed >= 0.04)
+        else None
+    )
+
+    return {
+        "previous_observed_at": prev_ts,
+        "current_observed_at": curr_ts,
+        "hours_elapsed": round(hours_elapsed, 2),
+        "delta_subscribers": delta_subs,
+        "delta_channel_views": delta_ch_views,
+        "observed_channel_views_per_day": observed_ch_views_per_day,
+        "delta_top_video_views": delta_top_views,
+        "observed_top_video_views_per_day": observed_top_views_per_day,
+        "note": "Real observed change between two saved local snapshots (subscriber deltas reflect YouTube 3-sig-fig rounding).",
+    }
