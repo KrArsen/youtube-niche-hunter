@@ -841,3 +841,199 @@ def compute_snapshot_delta(
         "observed_top_video_views_per_day": observed_top_views_per_day,
         "note": "Real observed change between two saved local snapshots (subscriber deltas reflect YouTube 3-sig-fig rounding).",
     }
+
+
+def compute_channel_entry_signal(
+    channel: Dict[str, Any],
+    video_metrics: Dict[str, Any],
+    repeat_metrics: Optional[Dict[str, Any]],
+    classification: str,
+    deterministic_score: Dict[str, Any],
+    pipeline_signals: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute a transparent per-channel niche entry readiness rating (0-10) + verdict.
+
+    Evaluates whether entering a format modeled on this channel looks attractive
+    based on observed traction, repeatability, and pipeline signals (NOT a guarantee
+    of views or monetization).
+    """
+    det_total = float(deterministic_score.get("deterministic_total", 0.0))
+    ps = pipeline_signals or {}
+    pipe_score = float(ps.get("pipeline_signal_score", 0.0))
+    is_clip = bool(ps.get("is_likely_clip_or_vlog", False))
+    ch_age = video_metrics.get("channel_age_days")
+    subs = channel.get("subscriber_count")
+    ratio = video_metrics.get("views_to_subs_ratio")
+
+    green_flags: List[str] = []
+    red_flags: List[str] = []
+
+    if classification == "repeatable_high_performing_format":
+        green_flags.append("Repeatable format across multiple recent uploads")
+    elif classification == "emerging_breakout_channel":
+        green_flags.append("Early breakout traction on a small channel")
+    elif classification == "single_viral_outlier":
+        red_flags.append("Single viral outlier — recent uploads did not repeat the hit")
+    elif classification == "established_channel":
+        red_flags.append("Established large channel — harder to extrapolate for a new creator")
+
+    if ch_age is not None and ch_age <= 90:
+        green_flags.append(f"Young channel ({ch_age} days old) gaining rapid traction")
+    if ratio is not None and ratio >= 50:
+        green_flags.append(f"Disproportionate reach ({ratio:.0f}x views-to-subscribers)")
+    if subs is None:
+        red_flags.append("Subscriber count hidden — traction ratio cannot be verified")
+
+    if repeat_metrics and repeat_metrics.get("recent_uploads_analyzed", 0) >= 3:
+        succ = repeat_metrics.get("successful_recent_uploads_count", 0)
+        total = repeat_metrics.get("recent_uploads_analyzed", 0)
+        if succ >= 3:
+            green_flags.append(f"{succ} of {total} recent uploads passed the view benchmark")
+        elif succ == 0:
+            red_flags.append(f"0 of {total} newest uploads passed the view benchmark")
+    else:
+        red_flags.append("Limited recent upload sample — needs more observation")
+
+    if pipe_score >= 6.0 and not is_clip:
+        green_flags.append(f"Strong templated/pipeline fingerprint ({pipe_score}/10)")
+    if ps.get("duration_consistency") == "tight":
+        green_flags.append("Tight video duration cluster (consistent repeatable structure)")
+    if is_clip:
+        red_flags.append(
+            f"Clip/vlog signals detected ({', '.join(ps.get('clip_or_vlog_signals') or [])}) — reused-content or filming risk"
+        )
+
+    # Deterministic entry rating on 0-10 scale (traction 70% + pipeline signal 30%, minus penalties)
+    base_rating = (det_total / 65.0) * 7.0 + (pipe_score / 10.0) * 3.0
+    if classification == "single_viral_outlier":
+        base_rating = min(base_rating, 4.5)
+    elif classification == "established_channel":
+        base_rating = min(base_rating, 5.0)
+    if is_clip:
+        base_rating -= 2.0
+    rating_10 = round(_clamp(base_rating, 0.0, 10.0), 1)
+
+    if rating_10 >= 6.8 and classification in ("repeatable_high_performing_format", "emerging_breakout_channel") and not is_clip:
+        verdict_code = "worth_testing"
+        verdict_ru = "Хорошо для входа — стоит тестировать"
+        verdict_en = "Good to enter — worth testing"
+    elif rating_10 >= 4.5 and classification != "single_viral_outlier":
+        verdict_code = "needs_validation"
+        verdict_ru = "Средне — требуется дополнительный анализ"
+        verdict_en = "Moderate — needs additional validation"
+    else:
+        verdict_code = "not_recommended"
+        verdict_ru = "Слабо для входа — не рекомендую заходить"
+        verdict_en = "Weak entry signal — not recommended"
+
+    return {
+        "entry_rating_10": rating_10,
+        "verdict_code": verdict_code,
+        "verdict_ru": verdict_ru,
+        "verdict_en": verdict_en,
+        "green_flags": green_flags[:4],
+        "red_flags": red_flags[:4],
+        "note": "Deterministic entry indicator based on observed traction and metadata; combine with LLM automation & competition review before launching.",
+    }
+
+
+def compute_niche_entry_verdict(
+    candidates: List[Dict[str, Any]],
+    *,
+    mode: str = "discover",
+    budget_exhausted: bool = False,
+) -> Dict[str, Any]:
+    """Summarize whether the discovered niche/batch looks attractive to enter overall."""
+    if not candidates:
+        return {
+            "entry_rating_10": 0.0,
+            "verdict_code": "needs_validation",
+            "verdict_ru": "Недостаточно данных — проверьте фильтры или расширьте поиск",
+            "verdict_en": "Insufficient data — adjust filters or widen discovery",
+            "strong_candidates_count": 0,
+            "repeatable_channels_count": 0,
+            "young_breakouts_count": 0,
+            "positive_signals": [],
+            "caution_signals": [
+                "Search budget exhausted before enough matches were found."
+                if budget_exhausted
+                else "No channels passed the active strict filters in this sample."
+            ],
+            "competition_note": "Zero matches in a narrow budgeted search does NOT imply low or high market competition.",
+            "note": "Research heuristic only — not a probability of success or guaranteed monetization.",
+        }
+
+    ratings = [
+        float((c.get("entry_signal") or {}).get("entry_rating_10", 0.0))
+        for c in candidates
+    ]
+    strong_count = sum(
+        1 for c in candidates if (c.get("entry_signal") or {}).get("verdict_code") == "worth_testing"
+    )
+    repeatable_count = sum(
+        1 for c in candidates if c.get("classification") == "repeatable_high_performing_format"
+    )
+    young_count = sum(
+        1
+        for c in candidates
+        if isinstance((c.get("channel") or {}).get("channel_age_days"), int)
+        and c["channel"]["channel_age_days"] <= 90
+    )
+    outlier_count = sum(
+        1 for c in candidates if c.get("classification") == "single_viral_outlier"
+    )
+    clip_count = sum(
+        1 for c in candidates if (c.get("pipeline_signals") or {}).get("is_likely_clip_or_vlog")
+    )
+
+    top_slice = sorted(ratings, reverse=True)[:3]
+    avg_top = sum(top_slice) / len(top_slice)
+    cluster_bonus = 0.6 if strong_count >= 2 else (0.3 if strong_count == 1 else -0.6)
+    overall_rating = round(_clamp(avg_top + cluster_bonus, 0.0, 10.0), 1)
+
+    positives: List[str] = []
+    cautions: List[str] = []
+
+    if strong_count >= 1:
+        positives.append(f"{strong_count} of {len(candidates)} shortlisted channels show strong entry signals")
+    if repeatable_count >= 1:
+        positives.append(f"{repeatable_count} channels show repeatable multi-video traction (not single-hit spikes)")
+    if young_count >= 1:
+        positives.append(f"{young_count} channels are <=90 days old and already breaking out")
+
+    if outlier_count > 0:
+        cautions.append(f"{outlier_count} shortlisted channels are single-video viral outliers")
+    if clip_count > 0:
+        cautions.append(f"{clip_count} channels carry clip/vlog noise signals — verify originality visually")
+    if repeatable_count == 0:
+        cautions.append("No channel in this shortlist yet proved 3+ repeatable hits — validate before scaling")
+    if budget_exhausted:
+        cautions.append("Search stopped at configured API budget; sample may miss additional channels")
+
+    if overall_rating >= 7.0 and strong_count >= 1:
+        v_code = "worth_testing"
+        v_ru = "Хорошо для входа — стоит запускать тест (5–10 роликов)"
+        v_en = "Good to enter — worth running a small 5-10 video test"
+    elif overall_rating >= 4.8:
+        v_code = "needs_validation"
+        v_ru = "Заходить осторожно — требуется дополнительная проверка"
+        v_en = "Cautious entry — needs additional validation first"
+    else:
+        v_code = "not_recommended"
+        v_ru = "Не рекомендую заходить в текущем виде"
+        v_en = "Not recommended to enter as-is"
+
+    return {
+        "entry_rating_10": overall_rating,
+        "verdict_code": v_code,
+        "verdict_ru": v_ru,
+        "verdict_en": v_en,
+        "strong_candidates_count": strong_count,
+        "repeatable_channels_count": repeatable_count,
+        "young_breakouts_count": young_count,
+        "positive_signals": positives,
+        "caution_signals": cautions,
+        "competition_note": "Assess market competition separately; small API samples do not prove low competition.",
+        "note": "Research heuristic only — not a probability of success or guaranteed monetization.",
+    }
+

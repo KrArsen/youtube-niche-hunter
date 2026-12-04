@@ -47,7 +47,9 @@ from scoring import (
     analyze_pipeline_fingerprint,
     analyze_recent_uploads,
     classify_channel_pattern,
+    compute_channel_entry_signal,
     compute_deterministic_score,
+    compute_niche_entry_verdict,
     compute_snapshot_delta,
     compute_video_metrics,
     extract_seed_queries,
@@ -508,6 +510,14 @@ def _evaluate_pool(
             video_metrics=v_metrics,
             repeat_metrics=repeat_metrics,
         )
+        entry_signal = compute_channel_entry_signal(
+            ch,
+            v_metrics,
+            repeat_metrics,
+            classification,
+            det_score,
+            pipeline_signals,
+        )
 
         # Optional real historical snapshot delta
         historical_delta: Optional[Dict[str, Any]] = None
@@ -571,6 +581,7 @@ def _evaluate_pool(
                 "classification_reason": class_reason,
                 "deterministic_score": det_score,
                 "pipeline_signals": pipeline_signals,
+                "entry_signal": entry_signal,
                 "historical_delta": historical_delta,
             }
         )
@@ -782,6 +793,11 @@ def run_discovery(
             "rejection_summary": eval_result["rejection_summary"],
         },
         "budget": budget_info,
+        "niche_entry_verdict": compute_niche_entry_verdict(
+            eval_result["shortlist"],
+            mode=config.mode,
+            budget_exhausted=budget_info["budget_exhausted"],
+        ),
         "candidates": eval_result["shortlist"],
         "relaxation_suggestions": eval_result["relaxation_suggestions"],
         "api_error": api_error,
@@ -860,6 +876,11 @@ def run_refilter(
             "search_requests_used": 0,
             "reused_local_session": True,
         },
+        "niche_entry_verdict": compute_niche_entry_verdict(
+            eval_result["shortlist"],
+            mode=updated_config.mode,
+            budget_exhausted=False,
+        ),
         "candidates": eval_result["shortlist"],
         "needs_more_discovery": needs_more_api,
         "relaxation_suggestions": eval_result["relaxation_suggestions"],
@@ -991,6 +1012,14 @@ def run_channel_analysis(
         video_metrics=v_metrics,
         repeat_metrics=repeat_metrics,
     )
+    entry_signal = compute_channel_entry_signal(
+        channel,
+        v_metrics,
+        repeat_metrics,
+        classification,
+        det_score,
+        pipeline_signals,
+    )
 
     # Optional real snapshot delta
     current_snap = {
@@ -1043,6 +1072,8 @@ def run_channel_analysis(
         "classification_reason": class_reason,
         "deterministic_score": det_score,
         "pipeline_signals": pipeline_signals,
+        "entry_signal": entry_signal,
+        "niche_entry_verdict": entry_signal,
         "historical_delta": historical_delta,
         "budget": client.quota.to_dict(client.cache),
         "warnings": warnings,

@@ -81,8 +81,18 @@ If the user specified `qualitative_filters` (`production_method`, `automation_po
 
 Adapt language to the user (default: **Russian**). Keep reports concise, scannable, and strictly grounded in JSON data.
 
+### Part 0 — Mandatory Niche Entry Assessment (Required in EVERY Command)
+Always display this scannable verdict block at the top of the report (for `discover`, `shorts`, `code`, `remotion`, `aivideo`, `hybrid`, `niche`, `analyze`, `expand`, and `refilter`):
+
+- **Оценка входа в нишу**: `X.X / 10` (from `niche_entry_verdict.entry_rating_10`, adjusted transparently if qualitative automation/IP/competition risks clearly change viability) — pick one:
+  - `Хорошо для входа — стоит тестировать`
+  - `Заходить осторожно — нужен дополнительный анализ`
+  - `Не рекомендую заходить`
+- **Почему стоит / не стоит заходить**: 2–3 bullet facts (`green_flags` vs `red_flags` / competition / monetization policy).
+- **Минимальный тест**: what concrete MVP experiment to run first (or why to skip). Never frame the rating as guaranteed views or income.
+
 ### Part A — Compact Ranked Table
-Include these 11 columns:
+Include these columns:
 1. Канал и ссылка (`[Title](URL)`)
 2. Ниша / формат
 3. Подписчики (mark `~` if YouTube 3-sig-fig rounded, or `скрыты` if hidden)
@@ -92,8 +102,8 @@ Include these 11 columns:
 7. Просмотры
 8. Возраст видео
 9. Views / Subs
-10. Потенциал автоматизации (Высокий / Средний / Низкий + основа: метаданные)
-11. Opportunity Score (0–100 + уверенность)
+10. Потенциал автоматизации (Высокий / Средний / Низкий + основа: метаданные или визуально)
+11. Opportunity Score (0–100 + уверенность) и Оценка входа (`X/10`)
 
 ### Part B — Deep Dive on Top 3 Opportunities
 For each of the top 3 channels (or all returned if fewer than 3), use these exact headings (translate cleanly if user speaks English):

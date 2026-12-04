@@ -223,6 +223,57 @@ class TestV2AIFeatures(unittest.TestCase):
         self.assertTrue(any(q["category"].startswith("hybrid_code:") for q in q_hyb))
         self.assertTrue(any(q["category"].startswith("hybrid_ai:") for q in q_hyb))
 
+    def test_niche_entry_verdict_present_across_all_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            transport, _ = tdp._make_mock_transport()
+            client = YouTubeAPIClient(
+                api_key="MOCK_KEY",
+                cache=LocalCache(cache_dir=Path(tmp), enabled=False),
+                quota=QuotaTracker(max_search_requests=5, max_quota_units=600),
+                transport=transport,
+            )
+
+            # 1. discover
+            cfg = SearchConfig(
+                mode="discover",
+                strict_filters=StrictFilters(content_format="shorts", max_subscribers=5_000, min_views=100_000),
+                budget=SearchBudget.from_depth("quick", max_results=5, max_search_requests=2),
+            )
+            res_disc = discover.run_discovery(cfg, client=client, cache_dir=Path(tmp), now=REF_NOW)
+            self.assertIn("niche_entry_verdict", res_disc)
+            self.assertEqual(res_disc["niche_entry_verdict"]["verdict_code"], "worth_testing")
+            self.assertGreaterEqual(res_disc["niche_entry_verdict"]["entry_rating_10"], 7.0)
+            for cand in res_disc["candidates"]:
+                self.assertIn("entry_signal", cand)
+                self.assertIn("entry_rating_10", cand["entry_signal"])
+                self.assertIn("verdict_ru", cand["entry_signal"])
+            # Outlier candidate must be flagged not_recommended
+            out_cand = next(c for c in res_disc["candidates"] if c["classification"] == "single_viral_outlier")
+            self.assertEqual(out_cand["entry_signal"]["verdict_code"], "not_recommended")
+
+            # 2. refilter (0 quota)
+            res_ref = discover.run_refilter({"strict_filters": {"max_subscribers": 1_000}}, cache_dir=Path(tmp), now=REF_NOW)
+            self.assertIn("niche_entry_verdict", res_ref)
+            self.assertEqual(res_ref["niche_entry_verdict"]["verdict_code"], "worth_testing")
+
+            # 3. analyze
+            res_ana = discover.run_channel_analysis(
+                "https://www.youtube.com/@bouncelabsim", client=client, cache_dir=Path(tmp), now=REF_NOW
+            )
+            self.assertIn("niche_entry_verdict", res_ana)
+            self.assertIn("entry_signal", res_ana)
+            self.assertEqual(res_ana["niche_entry_verdict"]["verdict_code"], "worth_testing")
+
+            # 4. expand
+            cfg_exp = SearchConfig(
+                mode="expand",
+                channel_target="@bouncelabsim",
+                strict_filters=StrictFilters(content_format="shorts", max_subscribers=5_000, min_views=100_000),
+                budget=SearchBudget.from_depth("quick", max_results=5, max_search_requests=1),
+            )
+            res_exp = discover.run_expand(cfg_exp, client=client, cache_dir=Path(tmp), now=REF_NOW)
+            self.assertIn("niche_entry_verdict", res_exp)
+
 
 if __name__ == "__main__":
     unittest.main()
