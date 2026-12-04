@@ -195,6 +195,34 @@ class TestV2AIFeatures(unittest.TestCase):
         ranked = sort_candidates(items, RankingPreferences(sort_by="automation_signals"))
         self.assertEqual(ranked[0]["id"], "auto")
 
+    def test_v3_code_remotion_aivideo_and_hybrid_tracks(self):
+        parser = discover.build_parser()
+
+        cfg_code = discover.config_from_args(parser.parse_args(["code", "--max-subs", "25000"]))
+        self.assertEqual(cfg_code.production_track, "code")
+        self.assertEqual(cfg_code.qualitative_filters.production_method, "code")
+        self.assertTrue(cfg_code.strict_filters.exclude_clips_vlogs)
+        q_code = discover.select_discovery_queries(cfg_code)
+        self.assertEqual(len(q_code), 5)
+        self.assertTrue(all(q["category"].startswith("code_archetype:") for q in q_code))
+
+        cfg_remotion = discover.config_from_args(parser.parse_args(["remotion", "--max-subs", "25000"]))
+        self.assertEqual(cfg_remotion.production_track, "remotion")
+        q_rem = discover.select_discovery_queries(cfg_remotion)
+        self.assertEqual(q_rem[0]["category"], "code_archetype:what_if_kinetic_motion")
+
+        cfg_aiv = discover.config_from_args(parser.parse_args(["aivideo", "--max-subs", "10000"]))
+        self.assertEqual(cfg_aiv.production_track, "aivideo")
+        self.assertEqual(cfg_aiv.qualitative_filters.production_method, "ai")
+        q_aiv = discover.select_discovery_queries(cfg_aiv)
+        self.assertTrue(all(q["category"].startswith("aivideo_archetype:") for q in q_aiv))
+
+        cfg_hyb = discover.config_from_args(parser.parse_args(["hybrid"]))
+        self.assertEqual(cfg_hyb.production_track, "hybrid")
+        q_hyb = discover.select_discovery_queries(cfg_hyb)
+        self.assertTrue(any(q["category"].startswith("hybrid_code:") for q in q_hyb))
+        self.assertTrue(any(q["category"].startswith("hybrid_ai:") for q in q_hyb))
+
 
 if __name__ == "__main__":
     unittest.main()

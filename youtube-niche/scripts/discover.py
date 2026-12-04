@@ -101,15 +101,66 @@ def select_discovery_queries(
         rotated = variations[offset % len(variations) :] + variations[: offset % len(variations)]
         return rotated[:budget_limit]
 
-    # Automatic discovery: interleave across categories (or prioritize AI archetypes when ai_focus=True)
+    # Automatic discovery: route by production_track (code / remotion / aivideo / hybrid / any)
     bank = load_discovery_queries(references_dir)
+    code_archetypes: List[Dict[str, Any]] = bank.get("code_remotion_archetypes") or []
+    aivideo_archetypes: List[Dict[str, Any]] = bank.get("aivideo_archetypes") or []
     ai_archetypes: List[Dict[str, Any]] = bank.get("ai_archetypes") or []
     categories: List[Dict[str, Any]] = bank.get("categories") or []
     exploratory: List[Dict[str, Any]] = bank.get("exploratory") or []
 
+    track = config.production_track
     buckets: List[List[Dict[str, str]]] = []
-    if config.ai_focus and ai_archetypes:
-        # AI/automation focus: prioritize hidden AI & procedural archetypes first, then high-automation categories
+    exp_entries: List[Dict[str, str]] = []
+
+    if track in ("code", "remotion") and code_archetypes:
+        # 100% programmatic / Remotion / Manim / Canvas / What-If Verse track
+        code_cat_ids = {
+            "procedural_animations", "physics_simulations", "data_visualizations",
+            "automated_comparisons", "animated_education", "unusual_visual_formats",
+        }
+        # For 'remotion', keep What-If kinetic / data / mental models / quizzes right at the front
+        primary = list(code_archetypes)
+        if track == "remotion":
+            remotion_order = [
+                "what_if_kinetic_motion", "mental_models_coding_ui",
+                "data_charts_maps_finance", "visual_quizzes_timers",
+                "manim_math_physics", "procedural_audio_physics",
+            ]
+            primary.sort(key=lambda c: remotion_order.index(c["id"]) if c.get("id") in remotion_order else 99)
+        source_groups = primary + [c for c in categories if c.get("id") in code_cat_ids]
+        for cat in source_groups:
+            prefix = "code_archetype:" if cat in primary else "code_cat:"
+            cat_name = f"{prefix}{cat.get('id', 'general')}"
+            q_list = _pick_format_queries(cat, fmt)
+            if q_list:
+                buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
+    elif track == "aivideo" and aivideo_archetypes:
+        # Pure AI video-generation track (Veo / Kling / Sora / Runway)
+        ai_cat_ids = {"ai_animations", "animal_stories", "historical_storytelling", "3d_simulations", "faceless_documentaries"}
+        source_groups = aivideo_archetypes + [c for c in categories if c.get("id") in ai_cat_ids]
+        for cat in source_groups:
+            prefix = "aivideo_archetype:" if cat in aivideo_archetypes else "aivideo_cat:"
+            cat_name = f"{prefix}{cat.get('id', 'general')}"
+            q_list = _pick_format_queries(cat, fmt)
+            if q_list:
+                buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
+    elif track == "hybrid" and (code_archetypes or aivideo_archetypes):
+        # Interleave code/Remotion motion graphics with AI asset/storytelling tracks
+        max_n = max(len(code_archetypes), len(aivideo_archetypes))
+        for i in range(max_n):
+            if i < len(code_archetypes):
+                c = code_archetypes[i]
+                q_list = _pick_format_queries(c, fmt)
+                if q_list:
+                    buckets.append([{"category": f"hybrid_code:{c['id']}", "query": q, "order": "viewCount"} for q in q_list])
+            if i < len(aivideo_archetypes):
+                a = aivideo_archetypes[i]
+                q_list = _pick_format_queries(a, fmt)
+                if q_list:
+                    buckets.append([{"category": f"hybrid_ai:{a['id']}", "query": q, "order": "viewCount"} for q in q_list])
+    elif config.ai_focus and ai_archetypes:
+        # Backward-compatible broad AI/automation focus
         ai_cat_ids = {
             "ai_animations", "3d_simulations", "procedural_animations",
             "physics_simulations", "data_visualizations", "automated_comparisons",
@@ -121,7 +172,6 @@ def select_discovery_queries(
             q_list = _pick_format_queries(cat, fmt)
             if q_list:
                 buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
-        exp_entries: List[Dict[str, str]] = []
     else:
         for cat in categories:
             cat_name = cat.get("id", "general")
@@ -129,7 +179,6 @@ def select_discovery_queries(
             if q_list:
                 buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
 
-        exp_entries = []
         for exp in exploratory:
             q_list = _pick_format_queries(exp, fmt)
             for q in q_list:
@@ -1170,7 +1219,7 @@ def build_parser() -> argparse.ArgumentParser:
         "command",
         nargs="?",
         default="discover",
-        help="Mode or shortcut: discover | shorts | ai | niche | analyze | expand | refilter | check-setup | <topic>",
+        help="Mode or shortcut: discover | shorts | code | remotion | aivideo | hybrid | ai | niche | analyze | expand | refilter | check-setup | <topic>",
     )
     parser.add_argument(
         "target",
@@ -1202,8 +1251,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-successful-uploads", type=int, default=None, help="Minimum successful recent uploads.")
     parser.add_argument("--min-median-views", type=int, default=None, help="Minimum median recent video views.")
     parser.add_argument("--language", default=None, help="Content language ISO 639-1 (en, ru, es, pt, hi, any).")
+    parser.add_argument(
+        "--track",
+        choices=["any", "code", "remotion", "aivideo", "hybrid"],
+        default=None,
+        help="Production track: code (Remotion/Manim/Canvas/physics), remotion (What-If kinetic graphics), aivideo (Veo/Kling/Sora), hybrid, or any.",
+    )
     parser.add_argument("--ai-focus", action="store_true", help="Prioritize hidden AI/faceless/procedural query archetypes.")
-    parser.add_argument("--exclude-clips-vlogs", action="store_true", help="Exclude obvious movie/TV clips, reactions, and live vlogs.")
+    parser.add_argument("--exclude-clips-vlogs", action="store_true", help="Exclude obvious movie/TV clips, podcasts, and live vlogs.")
 
     # Qualitative filter tags (passed through to LLM for shortlisted filtering)
     parser.add_argument("--production-method", choices=["any", "ai", "code", "hybrid", "faceless"], default=None)
@@ -1245,16 +1300,41 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
     topic = args.topic
     channel_target = args.channel
     fmt = args.content_format
+    track = args.track or "any"
     ai_focus = bool(args.ai_focus)
     exclude_clips_vlogs = bool(args.exclude_clips_vlogs)
     default_sort = "deterministic_score"
     default_search_req = args.max_search_requests
+    default_prod_method = args.production_method or "any"
 
     if cmd_lower == "discover":
         mode = "discover"
     elif cmd_lower == "shorts":
         mode = "discover"
         fmt = fmt or "shorts"
+    elif cmd_lower in ("code", "remotion"):
+        mode = "discover"
+        track = "remotion" if cmd_lower == "remotion" else "code"
+        exclude_clips_vlogs = True
+        fmt = fmt or "shorts"
+        default_sort = "automation_signals"
+        default_prod_method = args.production_method or "code"
+    elif cmd_lower in ("aivideo", "video-gen", "videogen"):
+        mode = "discover"
+        track = "aivideo"
+        ai_focus = True
+        exclude_clips_vlogs = True
+        fmt = fmt or "shorts"
+        default_sort = "automation_signals"
+        default_prod_method = args.production_method or "ai"
+    elif cmd_lower == "hybrid":
+        mode = "discover"
+        track = "hybrid"
+        ai_focus = True
+        exclude_clips_vlogs = True
+        fmt = fmt or "shorts"
+        default_sort = "automation_signals"
+        default_prod_method = args.production_method or "hybrid"
     elif cmd_lower == "ai":
         mode = "discover"
         ai_focus = True
@@ -1314,7 +1394,7 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
     )
     ranking = RankingPreferences(sort_by=args.sort_by or default_sort)
     qualitative = QualitativeFilters(
-        production_method=args.production_method or "any",
+        production_method=default_prod_method,
         automation_potential=args.automation_potential or "any",
         production_complexity=args.production_complexity or "any",
         topic_refinement=args.topic_refinement,
@@ -1330,6 +1410,7 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
         mode=mode,
         topic=topic,
         channel_target=channel_target,
+        production_track=track,
         ai_focus=ai_focus,
         strict_filters=strict,
         ranking_preferences=ranking,

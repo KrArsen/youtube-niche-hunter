@@ -1,7 +1,7 @@
 ---
 name: youtube-niche
 description: Discover overlooked breakout YouTube channels and automatable content formats using YouTube Data API v3, strict deterministic filtering, and token-efficient scoring. Use when the user invokes /youtube-niche or asks to find small viral YouTube channels, Shorts niches, emerging breakout creators, or evaluate a YouTube channel for AI/code automation feasibility.
-argument-hint: "[discover|shorts|ai|<topic>|analyze <url>|expand <url>] [--max-subs N] [--min-views N]"
+argument-hint: "[discover|shorts|code|remotion|aivideo|hybrid|<topic>|analyze <url>|expand <url>] [--max-subs N]"
 allowed-tools: Read, AskUserQuestion, WebSearch, Bash(python ${CLAUDE_SKILL_DIR}/scripts/discover.py *), Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/discover.py *)
 ---
 
@@ -20,14 +20,17 @@ Discover small, emerging breakout YouTube channels and repeatable content format
 Incoming arguments: `$ARGUMENTS`
 
 Supported patterns (skip any interactive step already answered by the user):
-- `/youtube-niche` → run interactive setup (Steps 1–4).
-- `/youtube-niche discover [--max-subs N ...]` → automatic discovery; skip Step 1 (and other steps if specified).
-- `/youtube-niche shorts [--max-subs N --min-views N ...]` → automatic discovery with `format=shorts`; skip Steps 1–2.
-- `/youtube-niche ai [--max-subs N ...]` → AI & code-automation focused Shorts discovery (uses hidden AI archetypes, excludes obvious movie clips/vlogs, ranks by breakout + pipeline fingerprint); skip Steps 1–2.
-- `/youtube-niche <topic>` (e.g. `/youtube-niche roblox`) → targeted niche search; skip Step 1.
-- `/youtube-niche analyze <channel-url-or-handle>` → direct channel analysis (~3 quota units); skip Steps 1–4 and run immediately.
-- `/youtube-niche expand <channel-url-or-handle>` → two-stage sibling cluster discovery from a seed channel (~300 quota units); skip Steps 1–4.
-- Natural language (e.g. *"Find YouTube Shorts channels with fewer than 5,000 subscribers that recently received over one million views"*) → extract mode, format, strict filters, and run directly after showing the compact configuration summary (skip redundant questions!).
+- `/youtube-niche` → run interactive setup (Steps 1–4, including production track: code/Remotion vs AI video-gen).
+- `/youtube-niche code` (or `/youtube-code`) → **100% code-generated** channels (Remotion, Manim, Canvas, Three.js, procedural physics, data charts, quizzes).
+- `/youtube-niche remotion` → **What If Verse / IFOLOGY style** kinetic motion graphics & Remotion explainers.
+- `/youtube-niche aivideo` (or `/youtube-aivideo`) → **AI video-generation** channels (Veo / Kling / Sora / Runway: surreal gadgets, smart pet homes, AI animals, 3D anatomy, POV history).
+- `/youtube-niche hybrid` → **hybrid code + AI** (Remotion/FFmpeg assembly + AI images/cutouts + TTS).
+- `/youtube-niche discover [--max-subs N ...]` → broad automatic discovery across all categories.
+- `/youtube-niche shorts [--max-subs N --min-views N ...]` → Shorts discovery.
+- `/youtube-niche <topic>` (e.g. `/youtube-niche roblox`) → targeted niche search.
+- `/youtube-niche analyze <channel-url-or-handle>` → direct channel analysis (~3 quota units).
+- `/youtube-niche expand <channel-url-or-handle>` → two-stage sibling cluster discovery from a seed channel (~300 quota units).
+- Natural language (e.g. *"Найди каналы как What If Verse, которые можно полностью генерировать кодом в Remotion до 10 000 сабов"*) → extract track (`remotion`/`code`/`aivideo`), format, and strict filters, then run directly after showing the compact configuration summary!
 
 ## Interactive Configuration (Only Ask Missing Steps)
 
@@ -48,6 +51,13 @@ Ask: **«Какой формат контента интересует?»**
 1. YouTube Shorts.
 2. Длинные видео.
 3. Все форматы.
+
+### Step 2b — Production Track (4 options; skip if user already chose `code`/`remotion`/`aivideo`/`hybrid` or niche/analyze)
+Ask: **«Какие каналы по способу производства ищем?»**
+1. Полностью кодом (Remotion / What If Verse / Manim / Canvas / физика).
+2. AI-видеогенерация (Veo / Kling / Sora / Runway — сюжеты, гаджеты, 3D-анатомия).
+3. Гибрид (Remotion/FFmpeg + AI-визуал и озвучка).
+4. Все автоматизируемые форматы.
 
 ### Step 3 — Channel Size (default: up to 50,000 subscribers)
 Ask: **«Каналы с каким количеством подписчиков будем искать?»**
@@ -89,11 +99,18 @@ All API calls, deduplication, batching, caching, strict filtering, and determini
 Choose `python3` on macOS/Linux or `python` on Windows:
 
 ```bash
-# Automatic discovery
-python "${CLAUDE_SKILL_DIR}/scripts/discover.py" discover --format shorts --max-subs 5000 --min-views 1000000 --published-days 30 --depth quick --results 5
+# 100% code-generated / Remotion / What If Verse / Manim / procedural physics
+python "${CLAUDE_SKILL_DIR}/scripts/discover.py" code --max-subs 50000 --fetch-thumbnails
+python "${CLAUDE_SKILL_DIR}/scripts/discover.py" remotion --max-subs 50000 --fetch-thumbnails
 
-# AI & code-automated channel hunt (hidden AI archetypes + clip/vlog filter + optional top-5 visual check)
-python "${CLAUDE_SKILL_DIR}/scripts/discover.py" ai --max-subs 10000 --fetch-thumbnails
+# AI video-generation channels (Veo / Kling / Sora / Runway)
+python "${CLAUDE_SKILL_DIR}/scripts/discover.py" aivideo --max-subs 50000 --fetch-thumbnails
+
+# Hybrid code + AI channels
+python "${CLAUDE_SKILL_DIR}/scripts/discover.py" hybrid --max-subs 50000 --fetch-thumbnails
+
+# General automatic discovery
+python "${CLAUDE_SKILL_DIR}/scripts/discover.py" discover --format shorts --max-subs 5000 --min-views 1000000 --published-days 30 --depth quick --results 5
 
 # Targeted niche search
 python "${CLAUDE_SKILL_DIR}/scripts/discover.py" niche "roblox" --format shorts --max-subs 10000 --depth quick --results 5

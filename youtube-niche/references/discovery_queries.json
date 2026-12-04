@@ -1,6 +1,161 @@
 {
-  "version": "2.0",
-  "notes": "Rotating query bank for automatic discovery. Includes dedicated hidden AI/faceless archetypes (without requiring 'AI' in video titles), 14 structured categories, and open exploratory queries.",
+  "version": "3.0",
+  "notes": "Rotating query bank split by production track: code_remotion_archetypes (100% programmatic Remotion/Manim/Canvas/Three.js motion graphics & What-If Verse/IFOLOGY explainers), aivideo_archetypes (Veo/Kling/Sora/Runway AI video generation), 14 general categories, and exploratory queries.",
+  "code_remotion_archetypes": [
+    {
+      "id": "what_if_kinetic_motion",
+      "label": "What-If Verse / IFOLOGY kinetic motion graphics (Remotion)",
+      "shorts": [
+        "what if animation #shorts",
+        "what happens if #shorts",
+        "what if earth #shorts",
+        "what if explained #shorts"
+      ],
+      "long": [
+        "what if animation explained",
+        "what happens if science explained"
+      ]
+    },
+    {
+      "id": "manim_math_physics",
+      "label": "Math, geometry & physics proofs (Manim / Three.js)",
+      "shorts": [
+        "math visualization #shorts",
+        "math paradox #shorts",
+        "geometry animation #shorts",
+        "physics explained #shorts"
+      ],
+      "long": [
+        "math paradox visualized",
+        "physics visualization manim"
+      ]
+    },
+    {
+      "id": "procedural_audio_physics",
+      "label": "Procedural 2D/3D physics & audio loops (Canvas / Pygame)",
+      "shorts": [
+        "bouncing ball #shorts",
+        "physics simulation #shorts",
+        "marble race #shorts",
+        "flag battle #shorts"
+      ],
+      "long": [
+        "bouncing ball simulation music",
+        "physics simulation coding"
+      ]
+    },
+    {
+      "id": "data_charts_maps_finance",
+      "label": "Data charts, timelines & finance visuals (Remotion / D3)",
+      "shorts": [
+        "map animation #shorts",
+        "size comparison #shorts",
+        "bar chart race #shorts",
+        "data visualization #shorts"
+      ],
+      "long": [
+        "data visualization timeline",
+        "3d size comparison scale"
+      ]
+    },
+    {
+      "id": "mental_models_coding_ui",
+      "label": "Mental models, psychology & coding diagrams (Remotion)",
+      "shorts": [
+        "psychology facts #shorts",
+        "dark psychology #shorts",
+        "coding visualization #shorts",
+        "finance explained #shorts"
+      ],
+      "long": [
+        "psychology effects explained animation",
+        "coding concepts visualized"
+      ]
+    },
+    {
+      "id": "visual_quizzes_timers",
+      "label": "Interactive visual quizzes & brain tests (Canvas / Remotion)",
+      "shorts": [
+        "guess the country #shorts",
+        "eye test #shorts",
+        "brain test #shorts",
+        "quiz challenge #shorts"
+      ],
+      "long": [
+        "geography quiz challenge",
+        "visual brain test quiz"
+      ]
+    }
+  ],
+  "aivideo_archetypes": [
+    {
+      "id": "surreal_gadgets_pet_smart_home",
+      "label": "Surreal AI gadgets, regenerating food & smart pet homes (Veo/Kling/Sora)",
+      "shorts": [
+        "smart home cat #shorts",
+        "ai invention #shorts",
+        "future gadget #shorts",
+        "luxury pet #shorts"
+      ],
+      "long": [
+        "futuristic inventions ai concept",
+        "smart home pet build"
+      ]
+    },
+    {
+      "id": "ai_animal_stories",
+      "label": "AI animated animal & cat cinema stories",
+      "shorts": [
+        "cat story #shorts",
+        "kitten animation #shorts",
+        "dog pov #shorts",
+        "animal story animated #shorts"
+      ],
+      "long": [
+        "animated cat story film",
+        "3d animal story emotional"
+      ]
+    },
+    {
+      "id": "body_medical_3d",
+      "label": "AI/3D body & anatomy storytelling",
+      "shorts": [
+        "inside your body #shorts",
+        "3d anatomy #shorts",
+        "human body animation #shorts"
+      ],
+      "long": [
+        "inside human body 3d animation",
+        "medical 3d animation explained"
+      ]
+    },
+    {
+      "id": "pov_immersion",
+      "label": "POV historical & sci-fi immersion",
+      "shorts": [
+        "pov medieval #shorts",
+        "pov ancient rome #shorts",
+        "day in the life history #shorts"
+      ],
+      "long": [
+        "pov ancient history documentary",
+        "day in the life medieval"
+      ]
+    },
+    {
+      "id": "dark_history_and_creatures",
+      "label": "Dark history, deep ocean & survival AI mini-films",
+      "shorts": [
+        "dark history #shorts",
+        "deep ocean #shorts",
+        "ancient history animation #shorts"
+      ],
+      "long": [
+        "dark history facts animated",
+        "deep ocean mysteries documentary"
+      ]
+    }
+  ],
   "ai_archetypes": [
     {
       "id": "pov_immersion",

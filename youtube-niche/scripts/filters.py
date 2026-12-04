@@ -45,6 +45,7 @@ BUDGET_PRESETS: Dict[str, Dict[str, int]] = {
 
 VALID_FORMATS = ("shorts", "long", "all")
 VALID_MODES = ("discover", "niche", "analyze", "expand")
+VALID_TRACKS = ("any", "code", "remotion", "aivideo", "hybrid")
 VALID_DEPTHS = ("quick", "standard", "deep")
 VALID_PRODUCTION_METHODS = ("any", "ai", "code", "hybrid", "faceless")
 VALID_AUTOMATION_LEVELS = ("any", "medium_or_higher", "high")
@@ -65,7 +66,6 @@ _CLIP_VLOG_KEYWORDS = (
     "#tvshow",
     "#series",
     "#netflix",
-    "#reaction",
     "#duet",
     "#vlog",
     "#dailyvlog",
@@ -81,7 +81,6 @@ _CLIP_VLOG_KEYWORDS = (
     "movie clip",
     "movie scene",
     "film clip",
-    "reacting to",
     "fresh prince",
     "home alone",
 )
@@ -282,7 +281,8 @@ class SearchConfig:
     mode: str = "discover"  # discover | niche | analyze | expand
     topic: Optional[str] = None
     channel_target: Optional[str] = None
-    ai_focus: bool = False  # Prioritize hidden AI/faceless/procedural query archetypes
+    production_track: str = "any"  # any | code | remotion | aivideo | hybrid
+    ai_focus: bool = False  # Legacy alias for automated track focus
     strict_filters: StrictFilters = field(default_factory=StrictFilters)
     ranking_preferences: RankingPreferences = field(default_factory=RankingPreferences)
     qualitative_filters: QualitativeFilters = field(default_factory=QualitativeFilters)
@@ -291,6 +291,8 @@ class SearchConfig:
     def validate(self) -> None:
         if self.mode not in VALID_MODES:
             raise ValueError(f"Unsupported mode '{self.mode}'. Expected one of {VALID_MODES}.")
+        if self.production_track not in VALID_TRACKS:
+            raise ValueError(f"Unsupported production_track '{self.production_track}'. Expected one of {VALID_TRACKS}.")
         if self.mode == "niche" and not (self.topic and self.topic.strip()):
             raise ValueError("Topic is required when mode is 'niche'.")
         if self.mode in ("analyze", "expand") and not (self.channel_target and self.channel_target.strip()):
@@ -309,6 +311,7 @@ class SearchConfig:
             mode=data.get("mode", "discover"),
             topic=data.get("topic"),
             channel_target=data.get("channel_target"),
+            production_track=data.get("production_track", "any"),
             ai_focus=bool(data.get("ai_focus", False)),
             strict_filters=StrictFilters(**(data.get("strict_filters") or {})),
             ranking_preferences=RankingPreferences(**(data.get("ranking_preferences") or {})),
@@ -324,7 +327,7 @@ class SearchConfig:
         for section in ("strict_filters", "ranking_preferences", "qualitative_filters", "budget"):
             if section in updates and isinstance(updates[section], dict):
                 payload[section].update(updates[section])
-        for top_key in ("mode", "topic", "channel_target", "ai_focus"):
+        for top_key in ("mode", "topic", "channel_target", "production_track", "ai_focus"):
             if top_key in updates:
                 payload[top_key] = updates[top_key]
         return SearchConfig.from_dict(payload)
@@ -335,6 +338,7 @@ class SearchConfig:
         qf = self.qualitative_filters
         return {
             "mode": self.mode,
+            "production_track": self.production_track,
             "ai_focus": self.ai_focus,
             "topic": self.topic,
             "channel_target": self.channel_target,

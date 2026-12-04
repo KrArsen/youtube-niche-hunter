@@ -36,10 +36,10 @@ When installing, the agent should follow this safe, transparent checklist (no ad
 
 1. **Retrieve the repository** (e.g., `git clone` into a temporary or projects folder).
 2. **Inspect the skill files** (`youtube-niche/SKILL.md` and `youtube-niche/scripts/*.py`) before executing any code.
-3. **Copy only the `youtube-niche/` directory** into Claude Code's personal skills folder:
-   - macOS / Linux: `~/.claude/skills/youtube-niche/`
-   - Windows: `%USERPROFILE%\.claude\skills\youtube-niche\`
-   *(Or for a single project only: `<your-project>/.claude/skills/youtube-niche/`.)*
+3. **Copy the skill directories** (`youtube-niche/`, `youtube-code/`, `youtube-aivideo/`) into Claude Code's personal skills folder:
+   - macOS / Linux: `~/.claude/skills/`
+   - Windows: `%USERPROFILE%\.claude\skills\`
+   *(Registers `/youtube-niche`, `/youtube-code`, and `/youtube-aivideo`. Or copy into `<your-project>/.claude/skills/` for a single project.)*
 4. **Verify Python 3.10+** is available (`python3 --version` or `python --version`).
 5. **Verify API key configuration** (check `YOUTUBE_API_KEY` without printing its value; guide setup if missing).
 6. **Verify installation** by running:
@@ -54,7 +54,7 @@ When installing, the agent should follow this safe, transparent checklist (no ad
 ```bash
 git clone https://github.com/KrArsen/youtube-niche-hunter.git youtube-niche-hunter
 mkdir -p ~/.claude/skills
-cp -R youtube-niche-hunter/youtube-niche ~/.claude/skills/youtube-niche
+cp -R youtube-niche-hunter/youtube-niche youtube-niche-hunter/youtube-code youtube-niche-hunter/youtube-aivideo ~/.claude/skills/
 python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup
 ```
 
@@ -62,7 +62,7 @@ python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup
 ```powershell
 git clone https://github.com/KrArsen/youtube-niche-hunter.git youtube-niche-hunter
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills" | Out-Null
-Copy-Item -Recurse -Force .\youtube-niche-hunter\youtube-niche "$env:USERPROFILE\.claude\skills\youtube-niche"
+Copy-Item -Recurse -Force .\youtube-niche-hunter\youtube-niche, .\youtube-niche-hunter\youtube-code, .\youtube-niche-hunter\youtube-aivideo "$env:USERPROFILE\.claude\skills\"
 python "$env:USERPROFILE\.claude\skills\youtube-niche\scripts\discover.py" check-setup
 ```
 
@@ -118,14 +118,15 @@ python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup --verify-
 ### Inside Claude Code
 
 ```text
-/youtube-niche
-/youtube-niche ai
-/youtube-niche discover
-/youtube-niche shorts
-/youtube-niche roblox
-/youtube-niche analyze https://www.youtube.com/@handle
-/youtube-niche expand https://www.youtube.com/@handle
-/youtube-niche discover --max-subs 1000
+/youtube-niche                                    # Interactive wizard (includes Code vs AI Video track)
+/youtube-code                                     # Dedicated shortcut: 100% code / Remotion / Manim / Canvas
+/youtube-aivideo                                  # Dedicated shortcut: AI video-gen (Veo / Kling / Sora / Runway)
+/youtube-niche remotion --max-subs 20000          # What If Verse / IFOLOGY kinetic motion-graphics niches
+/youtube-niche code --max-subs 10000              # Procedural physics, Manim, data charts, visual quizzes
+/youtube-niche aivideo --max-subs 10000           # Surreal AI gadgets, smart pet homes, 3D anatomy, POV history
+/youtube-niche hybrid --max-subs 20000            # Remotion/FFmpeg + AI visuals & TTS
+/youtube-niche analyze https://youtube.com/@handle
+/youtube-niche expand https://youtube.com/@handle
 /youtube-niche shorts --max-subs 5000 --min-views 1000000
 ```
 

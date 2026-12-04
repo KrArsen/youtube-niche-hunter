@@ -37,10 +37,10 @@
 
 1. **Скачать репозиторий** (например, через `git clone`).
 2. **Проверить инструкции и код** (`youtube-niche/SKILL.md` и `youtube-niche/scripts/*.py`) перед запуском.
-3. **Скопировать папку `youtube-niche/`** в личную директорию скиллов Claude Code:
-   - macOS / Linux: `~/.claude/skills/youtube-niche/`
-   - Windows: `%USERPROFILE%\.claude\skills\youtube-niche\`
-   *(Либо для одного проекта: `<ваш-проект>/.claude/skills/youtube-niche/`.)*
+3. **Скопировать папки скиллов** (`youtube-niche/`, `youtube-code/`, `youtube-aivideo/`) в личную директорию скиллов Claude Code:
+   - macOS / Linux: `~/.claude/skills/`
+   - Windows: `%USERPROFILE%\.claude\skills\`
+   *(Сразу появятся 3 слэш-команды: `/youtube-niche`, `/youtube-code` и `/youtube-aivideo`. Либо скопируйте в `<ваш-проект>/.claude/skills/` для одного проекта.)*
 4. **Проверить наличие Python 3.10+** (`python3 --version` или `python --version`).
 5. **Проверить настройку `YOUTUBE_API_KEY`** (не выводя сам ключ) и при необходимости показать инструкцию по получению ключа.
 6. **Проверить установку** командой:
@@ -55,7 +55,7 @@
 ```bash
 git clone https://github.com/KrArsen/youtube-niche-hunter.git youtube-niche-hunter
 mkdir -p ~/.claude/skills
-cp -R youtube-niche-hunter/youtube-niche ~/.claude/skills/youtube-niche
+cp -R youtube-niche-hunter/youtube-niche youtube-niche-hunter/youtube-code youtube-niche-hunter/youtube-aivideo ~/.claude/skills/
 python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup
 ```
 
@@ -63,7 +63,7 @@ python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup
 ```powershell
 git clone https://github.com/KrArsen/youtube-niche-hunter.git youtube-niche-hunter
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills" | Out-Null
-Copy-Item -Recurse -Force .\youtube-niche-hunter\youtube-niche "$env:USERPROFILE\.claude\skills\youtube-niche"
+Copy-Item -Recurse -Force .\youtube-niche-hunter\youtube-niche, .\youtube-niche-hunter\youtube-code, .\youtube-niche-hunter\youtube-aivideo "$env:USERPROFILE\.claude\skills\"
 python "$env:USERPROFILE\.claude\skills\youtube-niche\scripts\discover.py" check-setup
 ```
 
@@ -116,14 +116,15 @@ python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup --verify-
 ### В Claude Code
 
 ```text
-/youtube-niche
-/youtube-niche ai
-/youtube-niche discover
-/youtube-niche shorts
-/youtube-niche roblox
-/youtube-niche analyze https://www.youtube.com/@handle
-/youtube-niche expand https://www.youtube.com/@handle
-/youtube-niche discover --max-subs 1000
+/youtube-niche                                    # Интерактивный мастер (с выбором: Код / Remotion / AI-видео)
+/youtube-code                                     # Отдельная слэш-команда: 100% код (Remotion / Manim / Canvas)
+/youtube-aivideo                                  # Отдельная слэш-команда: AI-видеогенерация (Veo / Kling / Sora)
+/youtube-niche remotion --max-subs 20000          # Кинетические Shorts в стиле What If Verse / IFOLOGY
+/youtube-niche code --max-subs 10000              # Процедурная физика, графики, Manim, квизы
+/youtube-niche aivideo --max-subs 10000           # AI-гаджеты, умные дома для питомцев, 3D-анатомия, POV
+/youtube-niche hybrid --max-subs 20000            # Гибрид: Remotion/FFmpeg + AI-визуал и озвучка
+/youtube-niche analyze https://youtube.com/@handle
+/youtube-niche expand https://youtube.com/@handle
 /youtube-niche shorts --max-subs 5000 --min-views 1000000
 ```
 
