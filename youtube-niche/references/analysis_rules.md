@@ -12,6 +12,13 @@ Load this file ONLY after `discover.py` has returned a compact shortlisted JSON 
 
 ## 2. Automation Indicators (Qualitative Signals Only)
 
+### Deterministic Pipeline Fingerprint (`pipeline_signals` from Python, 0 extra quota)
+- `title_template_score` (`0.0–1.0`): high pairwise title overlap / recurring 2-grams signals a repeatable series template.
+- `duration_consistency` (`tight` / `moderate` / `wide`): tight duration clusters (`cv <= 0.25`) often correlate with fixed-length renders or scripted TTS Shorts.
+- `high_cadence_young_channel`: channels `<120` days old publishing `>= 5` videos/week strongly suggest a reusable pipeline.
+- `is_likely_clip_or_vlog`: flags likely TV/movie clip farms or live vlogs (high reused-content risk or low automation feasibility).
+- **Optional 0-Quota Visual Verification (`--fetch-thumbnails`)**: when `thumbnail_local_path` is present for Top-5 shortlisted channels and you actually read those images, you may note visual evidence (e.g., 2D physics canvas, 3D render, real human vlog) and lift confidence appropriately — while still never claiming certainty beyond what is visible.
+
 ### Code Automation Indicators
 - Repeated structured visual templates or series titles (e.g., `"Day 1..100"`, `"X vs Y"`, `"Size Comparison"`, `"Bar Chart Race"`).
 - Procedural environments, physics/particle/marble/gravity simulations.

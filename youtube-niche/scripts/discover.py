@@ -44,14 +44,22 @@ from filters import (
     suggest_filter_relaxations,
 )
 from scoring import (
+    analyze_pipeline_fingerprint,
     analyze_recent_uploads,
     classify_channel_pattern,
     compute_deterministic_score,
     compute_snapshot_delta,
     compute_video_metrics,
+    extract_seed_queries,
     sort_candidates,
 )
-from storage import LocalCache, SessionStore, SnapshotStore, default_cache_dir
+from storage import (
+    LocalCache,
+    SessionStore,
+    SnapshotStore,
+    default_cache_dir,
+    fetch_shortlist_thumbnails,
+)
 from youtube_api import (
     BudgetExceededError,
     MissingApiKeyError,
@@ -93,24 +101,39 @@ def select_discovery_queries(
         rotated = variations[offset % len(variations) :] + variations[: offset % len(variations)]
         return rotated[:budget_limit]
 
-    # Automatic discovery: interleave across all categories including exploratory queries
+    # Automatic discovery: interleave across categories (or prioritize AI archetypes when ai_focus=True)
     bank = load_discovery_queries(references_dir)
+    ai_archetypes: List[Dict[str, Any]] = bank.get("ai_archetypes") or []
     categories: List[Dict[str, Any]] = bank.get("categories") or []
     exploratory: List[Dict[str, Any]] = bank.get("exploratory") or []
 
-    # Round-robin across categories so even Quick (5 queries) spans distinct formats + 1 exploratory
     buckets: List[List[Dict[str, str]]] = []
-    for cat in categories:
-        cat_name = cat.get("id", "general")
-        q_list = _pick_format_queries(cat, fmt)
-        if q_list:
-            buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
+    if config.ai_focus and ai_archetypes:
+        # AI/automation focus: prioritize hidden AI & procedural archetypes first, then high-automation categories
+        ai_cat_ids = {
+            "ai_animations", "3d_simulations", "procedural_animations",
+            "physics_simulations", "data_visualizations", "automated_comparisons",
+            "historical_storytelling", "animal_stories", "emerging_formats",
+        }
+        source_groups = ai_archetypes + [c for c in categories if c.get("id") in ai_cat_ids]
+        for cat in source_groups:
+            cat_name = f"ai_archetype:{cat.get('id', 'general')}" if cat in ai_archetypes else cat.get("id", "general")
+            q_list = _pick_format_queries(cat, fmt)
+            if q_list:
+                buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
+        exp_entries: List[Dict[str, str]] = []
+    else:
+        for cat in categories:
+            cat_name = cat.get("id", "general")
+            q_list = _pick_format_queries(cat, fmt)
+            if q_list:
+                buckets.append([{"category": cat_name, "query": q, "order": "viewCount"} for q in q_list])
 
-    exp_entries: List[Dict[str, str]] = []
-    for exp in exploratory:
-        q_list = _pick_format_queries(exp, fmt)
-        for q in q_list:
-            exp_entries.append({"category": f"exploratory:{exp.get('id', 'open')}", "query": q, "order": "viewCount"})
+        exp_entries = []
+        for exp in exploratory:
+            q_list = _pick_format_queries(exp, fmt)
+            for q in q_list:
+                exp_entries.append({"category": f"exploratory:{exp.get('id', 'open')}", "query": q, "order": "viewCount"})
 
     # Interleave buckets round-robin, injecting exploratory queries regularly
     interleaved: List[Dict[str, str]] = []
@@ -429,6 +452,13 @@ def _evaluate_pool(
             classification,
             ranking_preferences=config.ranking_preferences,
         )
+        pipeline_signals = analyze_pipeline_fingerprint(
+            ch,
+            best_v,
+            recent_list,
+            video_metrics=v_metrics,
+            repeat_metrics=repeat_metrics,
+        )
 
         # Optional real historical snapshot delta
         historical_delta: Optional[Dict[str, Any]] = None
@@ -491,6 +521,7 @@ def _evaluate_pool(
                 "classification": classification,
                 "classification_reason": class_reason,
                 "deterministic_score": det_score,
+                "pipeline_signals": pipeline_signals,
                 "historical_delta": historical_delta,
             }
         )
@@ -522,7 +553,10 @@ def run_discovery(
     no_cache: bool = False,
     extend_session: bool = False,
     save_snapshot: bool = False,
+    fetch_thumbnails: bool = False,
     references_dir: Optional[Path] = None,
+    custom_queries: Optional[List[Dict[str, str]]] = None,
+    exclude_channel_ids: Optional[set[str]] = None,
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Execute automatic discovery or targeted niche search."""
@@ -562,7 +596,11 @@ def run_discovery(
             if config.budget.query_offset == 0:
                 config.budget.query_offset = len(prior_queries)
 
-    queries = select_discovery_queries(config, references_dir=references_dir)
+    queries = (
+        list(custom_queries)
+        if custom_queries is not None
+        else select_discovery_queries(config, references_dir=references_dir)
+    )
     pub_after_dt, pub_before_dt = compute_published_window(config.strict_filters, ref_now)
     pub_after_iso = pub_after_dt.isoformat().replace("+00:00", "Z") if pub_after_dt else None
     pub_before_iso = pub_before_dt.isoformat().replace("+00:00", "Z") if pub_before_dt else None
@@ -636,6 +674,14 @@ def run_discovery(
         except YouTubeApiError as exc:
             warnings.append(str(exc))
 
+    if exclude_channel_ids:
+        videos_by_id = {
+            vid: v for vid, v in videos_by_id.items() if v.get("channel_id") not in exclude_channel_ids
+        }
+        channels_by_id = {
+            cid: c for cid, c in channels_by_id.items() if cid not in exclude_channel_ids
+        }
+
     eval_result = _evaluate_pool(
         config,
         videos_by_id,
@@ -647,6 +693,9 @@ def run_discovery(
         now=ref_now,
     )
     warnings.extend(eval_result["warnings"])
+
+    if fetch_thumbnails and eval_result["shortlist"]:
+        fetch_shortlist_thumbnails(eval_result["shortlist"], cache_dir=resolved_cache_dir, max_count=5)
 
     # Persist enriched candidate pool for instant zero-quota follow-up refiltering
     try:
@@ -886,6 +935,14 @@ def run_channel_analysis(
             "confidence_notes": ["No public uploads retrieved."],
         }
 
+    pipeline_signals = analyze_pipeline_fingerprint(
+        channel,
+        best_video or {},
+        recent_videos,
+        video_metrics=v_metrics,
+        repeat_metrics=repeat_metrics,
+    )
+
     # Optional real snapshot delta
     current_snap = {
         "observed_at": ref_now.isoformat().replace("+00:00", "Z"),
@@ -936,11 +993,118 @@ def run_channel_analysis(
         "classification": classification,
         "classification_reason": class_reason,
         "deterministic_score": det_score,
+        "pipeline_signals": pipeline_signals,
         "historical_delta": historical_delta,
         "budget": client.quota.to_dict(client.cache),
         "warnings": warnings,
         "limitations": _standard_limitations(),
     }
+
+
+def run_expand(
+    config: SearchConfig,
+    *,
+    client: Optional[YouTubeAPIClient] = None,
+    cache_dir: Optional[Path] = None,
+    session_path: Optional[Path] = None,
+    no_cache: bool = False,
+    save_snapshot: bool = False,
+    fetch_thumbnails: bool = False,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Two-stage micro-niche expansion from a seed channel (~300 quota units typical).
+
+    1. Inspect seed channel + recent uploads (~3 quota units).
+    2. Extract 2-3 distinctive recurring title phrases & tags.
+    3. Run bounded sibling discovery to find the cluster of similar breakout channels.
+    """
+    config.validate()
+    ref_now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    resolved_cache_dir = cache_dir or default_cache_dir()
+
+    if client is None:
+        cache = LocalCache(cache_dir=resolved_cache_dir, enabled=not no_cache)
+        quota = QuotaTracker(
+            max_search_requests=config.budget.max_search_requests,
+            max_quota_units=config.budget.max_quota_units,
+        )
+        try:
+            client = YouTubeAPIClient(cache=cache, quota=quota)
+        except MissingApiKeyError:
+            return {
+                "status": "error",
+                **api_key_setup_instructions(),
+                "search_config": config.summary_dict(),
+            }
+
+    try:
+        raw_seed = client.resolve_channel(config.channel_target or "")
+    except (ValueError, BudgetExceededError, YouTubeApiError) as exc:
+        return {
+            "status": "error",
+            "error_code": "SEED_CHANNEL_LOOKUP_FAILED",
+            "message": str(exc),
+            "channel_target": config.channel_target,
+            "budget": client.quota.to_dict(client.cache),
+        }
+
+    if not raw_seed:
+        return {
+            "status": "error",
+            "error_code": "CHANNEL_NOT_FOUND",
+            "message": f"No public YouTube channel found for '{config.channel_target}'.",
+            "channel_target": config.channel_target,
+            "budget": client.quota.to_dict(client.cache),
+        }
+
+    seed_channel = normalize_channel_item(raw_seed)
+    seed_recent: List[Dict[str, Any]] = []
+    uploads_pl = seed_channel.get("uploads_playlist_id")
+    if uploads_pl:
+        try:
+            vids = client.get_playlist_video_ids(uploads_pl, max_results=20)
+            if vids:
+                seed_recent = [normalize_video_item(rv) for rv in client.get_videos_batch(vids)]
+        except (BudgetExceededError, YouTubeApiError):
+            pass
+
+    seed_queries = extract_seed_queries(
+        seed_channel,
+        seed_recent,
+        content_format=config.strict_filters.content_format,
+        max_queries=min(config.budget.max_search_requests, 5),
+    )
+    if not seed_queries:
+        return {
+            "status": "error",
+            "error_code": "NO_SEED_QUERIES",
+            "message": "Could not extract distinctive search queries from seed channel uploads.",
+            "seed_channel": {"channel_id": seed_channel["channel_id"], "title": seed_channel["title"], "url": seed_channel["url"]},
+            "budget": client.quota.to_dict(client.cache),
+        }
+
+    result = run_discovery(
+        config,
+        client=client,
+        cache_dir=resolved_cache_dir,
+        session_path=session_path,
+        no_cache=no_cache,
+        save_snapshot=save_snapshot,
+        fetch_thumbnails=fetch_thumbnails,
+        custom_queries=seed_queries,
+        exclude_channel_ids={seed_channel["channel_id"]},
+        now=ref_now,
+    )
+    result["mode"] = "expand"
+    result["seed_channel"] = {
+        "channel_id": seed_channel["channel_id"],
+        "title": seed_channel["title"],
+        "handle": seed_channel["handle"],
+        "url": seed_channel["url"],
+        "subscriber_count": seed_channel["subscriber_count"],
+    }
+    result["extracted_seed_queries"] = [q["query"] for q in seed_queries]
+    return result
 
 
 def run_check_setup(*, verify_api: bool = False, cache_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -1006,13 +1170,13 @@ def build_parser() -> argparse.ArgumentParser:
         "command",
         nargs="?",
         default="discover",
-        help="Mode or shortcut: discover | shorts | niche | analyze | refilter | check-setup | <topic>",
+        help="Mode or shortcut: discover | shorts | ai | niche | analyze | expand | refilter | check-setup | <topic>",
     )
     parser.add_argument(
         "target",
         nargs="?",
         default=None,
-        help="Optional topic (for niche mode) or channel URL/@handle/ID (for analyze mode).",
+        help="Optional topic (for niche mode) or channel URL/@handle/ID (for analyze/expand mode).",
     )
 
     # Strict filters
@@ -1038,6 +1202,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-successful-uploads", type=int, default=None, help="Minimum successful recent uploads.")
     parser.add_argument("--min-median-views", type=int, default=None, help="Minimum median recent video views.")
     parser.add_argument("--language", default=None, help="Content language ISO 639-1 (en, ru, es, pt, hi, any).")
+    parser.add_argument("--ai-focus", action="store_true", help="Prioritize hidden AI/faceless/procedural query archetypes.")
+    parser.add_argument("--exclude-clips-vlogs", action="store_true", help="Exclude obvious movie/TV clips, reactions, and live vlogs.")
 
     # Qualitative filter tags (passed through to LLM for shortlisted filtering)
     parser.add_argument("--production-method", choices=["any", "ai", "code", "hybrid", "faceless"], default=None)
@@ -1048,7 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Ranking & Budget
     parser.add_argument(
         "--sort-by",
-        choices=["deterministic_score", "views_to_subs", "views", "avg_views_per_day", "repeatability"],
+        choices=["deterministic_score", "views_to_subs", "views", "avg_views_per_day", "repeatability", "automation_signals"],
         default=None,
     )
     parser.add_argument("--depth", choices=["quick", "standard", "deep"], default="quick")
@@ -1057,13 +1223,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-quota", type=int, default=None, help="Override max API quota units.")
     parser.add_argument("--query-offset", type=int, default=0, help="Rotate discovery queries by N positions.")
 
-    # Session, cache, snapshots, diagnostics
+    # Session, cache, snapshots, thumbnails, diagnostics
     parser.add_argument("--reuse-session", action="store_true", help="Refilter last saved session without API calls.")
     parser.add_argument("--extend-session", action="store_true", help="Run fresh queries and merge into last session.")
     parser.add_argument("--session-file", default=None, help="Custom path for session JSON.")
     parser.add_argument("--cache-dir", default=None, help="Custom directory for API cache and snapshots.")
     parser.add_argument("--no-cache", action="store_true", help="Bypass local API response cache.")
     parser.add_argument("--save-snapshot", action="store_true", help="Record local channel snapshot for future delta checks.")
+    parser.add_argument("--fetch-thumbnails", action="store_true", help="Download static thumbnails for top 5 shortlisted channels (0 API quota).")
     parser.add_argument("--verify-api", action="store_true", help="With check-setup, make 1-unit live verification call.")
     parser.add_argument("--print-config-only", action="store_true", help="Print structured search config summary without API calls.")
     return parser
@@ -1078,18 +1245,34 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
     topic = args.topic
     channel_target = args.channel
     fmt = args.content_format
+    ai_focus = bool(args.ai_focus)
+    exclude_clips_vlogs = bool(args.exclude_clips_vlogs)
+    default_sort = "deterministic_score"
+    default_search_req = args.max_search_requests
 
     if cmd_lower == "discover":
         mode = "discover"
     elif cmd_lower == "shorts":
         mode = "discover"
         fmt = fmt or "shorts"
+    elif cmd_lower == "ai":
+        mode = "discover"
+        ai_focus = True
+        exclude_clips_vlogs = True
+        fmt = fmt or "shorts"
+        default_sort = "automation_signals"
     elif cmd_lower == "niche":
         mode = "niche"
         topic = topic or args.target
     elif cmd_lower == "analyze":
         mode = "analyze"
         channel_target = channel_target or args.target
+    elif cmd_lower == "expand":
+        mode = "expand"
+        channel_target = channel_target or args.target
+        fmt = fmt or "shorts"
+        if default_search_req is None and args.depth == "quick":
+            default_search_req = 3
     else:
         # Direct topic shortcut: e.g. `/youtube-niche roblox`
         mode = "niche"
@@ -1127,8 +1310,9 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
         min_successful_recent_uploads=args.min_successful_uploads,
         min_median_recent_views=args.min_median_views,
         content_language=args.language,
+        exclude_clips_vlogs=exclude_clips_vlogs,
     )
-    ranking = RankingPreferences(sort_by=args.sort_by or "deterministic_score")
+    ranking = RankingPreferences(sort_by=args.sort_by or default_sort)
     qualitative = QualitativeFilters(
         production_method=args.production_method or "any",
         automation_potential=args.automation_potential or "any",
@@ -1138,7 +1322,7 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
     budget = SearchBudget.from_depth(
         depth=args.depth,
         max_results=args.results if args.results is not None else 5,
-        max_search_requests=args.max_search_requests,
+        max_search_requests=default_search_req,
         max_quota_units=args.max_quota,
         query_offset=args.query_offset,
     )
@@ -1146,6 +1330,7 @@ def config_from_args(args: argparse.Namespace) -> SearchConfig:
         mode=mode,
         topic=topic,
         channel_target=channel_target,
+        ai_focus=ai_focus,
         strict_filters=strict,
         ranking_preferences=ranking,
         qualitative_filters=qualitative,
@@ -1204,6 +1389,8 @@ def _extract_refilter_updates(args: argparse.Namespace) -> Dict[str, Any]:
         sf_updates["min_median_recent_views"] = args.min_median_views
     if args.language is not None:
         sf_updates["content_language"] = None if args.language.lower() == "any" else args.language.lower()
+    if args.exclude_clips_vlogs:
+        sf_updates["exclude_clips_vlogs"] = True
 
     qf_updates: Dict[str, Any] = {}
     if args.production_method is not None:
@@ -1273,6 +1460,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                     no_cache=args.no_cache,
                     save_snapshot=args.save_snapshot,
                 )
+            elif cfg.mode == "expand":
+                payload = run_expand(
+                    cfg,
+                    client=None,
+                    cache_dir=cache_dir,
+                    session_path=session_path,
+                    no_cache=args.no_cache,
+                    save_snapshot=args.save_snapshot,
+                    fetch_thumbnails=args.fetch_thumbnails,
+                )
             else:
                 payload = run_discovery(
                     cfg,
@@ -1281,6 +1478,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     no_cache=args.no_cache,
                     extend_session=args.extend_session,
                     save_snapshot=args.save_snapshot,
+                    fetch_thumbnails=args.fetch_thumbnails,
                 )
     except ValueError as exc:
         payload = {"status": "error", "error_code": "INVALID_CONFIG", "message": str(exc)}

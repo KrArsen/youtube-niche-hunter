@@ -1,6 +1,87 @@
 {
-  "version": "1.0",
-  "notes": "Rotating query bank for automatic discovery. Interleaves structured visual/automatable niches with open exploratory queries that do not mention AI or automation.",
+  "version": "2.0",
+  "notes": "Rotating query bank for automatic discovery. Includes dedicated hidden AI/faceless archetypes (without requiring 'AI' in video titles), 14 structured categories, and open exploratory queries.",
+  "ai_archetypes": [
+    {
+      "id": "pov_immersion",
+      "label": "POV historical & scenario immersion",
+      "shorts": [
+        "pov you wake up in ancient #shorts",
+        "pov you are a medieval #shorts",
+        "day in the life of a roman #shorts"
+      ],
+      "long": [
+        "pov waking up in ancient rome simulation",
+        "day in the life medieval animation documentary"
+      ]
+    },
+    {
+      "id": "ai_animal_stories",
+      "label": "Animated animal & cat storytelling",
+      "shorts": [
+        "ginger cat story animated #shorts",
+        "tiny cat cooking animated #shorts",
+        "kitten rescued 3d story #shorts"
+      ],
+      "long": [
+        "animated cat story adventure short film",
+        "heartwarming animal animated story 3d"
+      ]
+    },
+    {
+      "id": "body_medical_3d",
+      "label": "3D body & medical explainers",
+      "shorts": [
+        "what happens to your body when #shorts",
+        "inside your body 3d animation #shorts",
+        "this is what happens when you sleep 3d #shorts"
+      ],
+      "long": [
+        "what happens inside your body 3d animation explained",
+        "human body mechanics 3d medical animation"
+      ]
+    },
+    {
+      "id": "dark_weird_history",
+      "label": "Dark & unusual illustrated history",
+      "shorts": [
+        "worst punishments in history animated #shorts",
+        "creepy ancient history facts #shorts",
+        "weirdest historical facts animation #shorts"
+      ],
+      "long": [
+        "dark history facts animated mini documentary",
+        "weirdest moments in ancient history animated"
+      ]
+    },
+    {
+      "id": "survival_evolution",
+      "label": "Simulated evolution & survival",
+      "shorts": [
+        "day 1 to day 100 evolution #shorts",
+        "1000 years evolution simulation #shorts",
+        "would you survive scenario 3d #shorts"
+      ],
+      "long": [
+        "1000 years evolution simulator timelapse",
+        "would you survive extreme scenario 3d animation"
+      ]
+    },
+    {
+      "id": "procedural_audio_physics",
+      "label": "Procedural physics & audio loops",
+      "shorts": [
+        "every bounce becomes a note #shorts",
+        "can your color survive simulation #shorts",
+        "flag battle simulation #shorts",
+        "one note per bounce #shorts"
+      ],
+      "long": [
+        "bouncing ball physics simulation music compilation",
+        "procedural simulation marble race coding"
+      ]
+    }
+  ],
   "categories": [
     {
       "id": "ai_animations",

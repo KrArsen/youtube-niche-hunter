@@ -12,7 +12,8 @@ import json
 import os
 from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
+from urllib import request as urlrequest
 
 
 DEFAULT_CACHE_TTL_SECONDS = 6 * 3600  # 6 hours
@@ -169,3 +170,52 @@ class SnapshotStore:
         except OSError:
             pass
         return previous
+
+
+def fetch_shortlist_thumbnails(
+    candidates: List[Dict[str, Any]],
+    *,
+    cache_dir: Optional[Path] = None,
+    max_count: int = 5,
+    timeout: float = 10.0,
+    fetcher: Optional[Callable[[str, float], bytes]] = None,
+) -> int:
+    """Download lightweight static YouTube thumbnails ONLY for the top shortlisted videos.
+
+    Uses static i.ytimg.com endpoints (0 YouTube Data API quota units). Attaches
+    `thumbnail_local_path` onto each candidate's `best_video` dict when fetched.
+    """
+    thumbs_dir = (cache_dir or default_cache_dir()) / "thumbnails"
+    thumbs_dir.mkdir(parents=True, exist_ok=True)
+
+    def _default_fetch(url: str, to: float) -> bytes:
+        req = urlrequest.Request(url, headers={"User-Agent": "YouTubeNicheHunter/0.2 (Arkent)"})
+        with urlrequest.urlopen(req, timeout=to) as resp:
+            return resp.read()
+
+    get_bytes = fetcher or _default_fetch
+    downloaded = 0
+
+    for item in candidates[: max(0, max_count)]:
+        best = item.get("best_video") or {}
+        vid = best.get("video_id")
+        if not vid:
+            continue
+        dst = thumbs_dir / f"{vid}.jpg"
+        if dst.is_file() and dst.stat().st_size > 1000:
+            best["thumbnail_local_path"] = str(dst)
+            downloaded += 1
+            continue
+        for variant in ("hqdefault", "sddefault"):
+            url = f"https://i.ytimg.com/vi/{vid}/{variant}.jpg"
+            try:
+                raw = get_bytes(url, timeout)
+                if raw and len(raw) > 1000:
+                    dst.write_bytes(raw)
+                    best["thumbnail_local_path"] = str(dst)
+                    downloaded += 1
+                    break
+            except Exception:
+                continue
+    return downloaded
+

@@ -6,8 +6,10 @@ LLM automation assessments (0-35 points) for a transparent 0-100 opportunity sco
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
 import math
+import re
 import statistics
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -16,9 +18,20 @@ from filters import (
     DEFAULT_SHORTS_MIN_VIEWS,
     RankingPreferences,
     StrictFilters,
+    detect_clip_or_vlog_signals,
     parse_iso_datetime,
     subscriber_rounding_bounds,
 )
+
+_TOKEN_RE = re.compile(r"[a-zA-Z0-9\u0400-\u04FF]+")
+_GENERIC_TITLE_WORDS = frozenset({
+    "the", "a", "an", "and", "or", "of", "to", "in", "on", "at", "for", "with",
+    "is", "are", "was", "were", "be", "this", "that", "it", "you", "your", "my",
+    "shorts", "short", "youtubeshorts", "viral", "viralshorts", "fyp", "trending",
+    "subscribe", "video", "part", "new", "best", "top", "watch", "wait", "until",
+    "end", "funny", "memes", "meme", "reels", "tiktok", "как", "это", "что",
+    "для", "или", "под", "про", "без", "при", "его", "она", "они", "все", "всё",
+})
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -545,6 +558,182 @@ def combine_opportunity_score(
     }
 
 
+def _tokenize_title(title: str) -> List[str]:
+    # Strip hashtags first so #shorts/#viral don't distort template similarity
+    without_tags = re.sub(r"#\S+", " ", title or "")
+    tokens = [t.lower() for t in _TOKEN_RE.findall(without_tags)]
+    return [t for t in tokens if len(t) >= 2 and t not in _GENERIC_TITLE_WORDS]
+
+
+def analyze_pipeline_fingerprint(
+    channel: Dict[str, Any],
+    best_video: Dict[str, Any],
+    recent_videos: Optional[List[Dict[str, Any]]],
+    *,
+    video_metrics: Optional[Dict[str, Any]] = None,
+    repeat_metrics: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute deterministic automation-pipeline metadata signals (0 extra API quota).
+
+    Signals are structural indicators (template repetition, tight duration cluster,
+    high young-channel upload cadence, clip/vlog noise) — never proof of AI/code use.
+    """
+    videos = [v for v in (recent_videos or []) if v.get("format_estimate") != "live"]
+    if best_video and all(v.get("video_id") != best_video.get("video_id") for v in videos):
+        videos = [best_video] + videos
+
+    # 1. Title template repetition (pairwise Jaccard + recurring 2-grams)
+    token_sets: List[set[str]] = []
+    bigram_counts: Counter[str] = Counter()
+    for v in videos[:15]:
+        toks = _tokenize_title(v.get("title", ""))
+        if toks:
+            token_sets.append(set(toks))
+            seen_bg = set()
+            for i in range(len(toks) - 1):
+                bg = f"{toks[i]} {toks[i + 1]}"
+                if bg not in seen_bg:
+                    bigram_counts[bg] += 1
+                    seen_bg.add(bg)
+
+    title_template_score = 0.0
+    if len(token_sets) >= 3:
+        pair_sims: List[float] = []
+        for i in range(len(token_sets)):
+            for j in range(i + 1, len(token_sets)):
+                union = len(token_sets[i] | token_sets[j])
+                if union > 0:
+                    pair_sims.append(len(token_sets[i] & token_sets[j]) / union)
+        avg_jaccard = sum(pair_sims) / len(pair_sims) if pair_sims else 0.0
+        max_bg_share = (
+            (bigram_counts.most_common(1)[0][1] / len(token_sets)) if bigram_counts else 0.0
+        )
+        title_template_score = round(_clamp(0.65 * avg_jaccard + 0.35 * max_bg_share, 0.0, 1.0), 3)
+
+    recurring_phrases = [
+        phrase for phrase, cnt in bigram_counts.most_common(5) if cnt >= 2
+    ]
+
+    # 2. Duration consistency across recent uploads (tight cluster -> scripted/templated render)
+    durations = [
+        int(v["duration_seconds"])
+        for v in videos[:15]
+        if isinstance(v.get("duration_seconds"), int) and v["duration_seconds"] > 0
+    ]
+    duration_stddev: Optional[float] = None
+    duration_cv: Optional[float] = None
+    duration_label = "insufficient_data"
+    if len(durations) >= 3:
+        mean_dur = statistics.mean(durations)
+        duration_stddev = round(statistics.pstdev(durations), 1)
+        duration_cv = round(duration_stddev / mean_dur, 3) if mean_dur > 0 else None
+        if duration_cv is not None:
+            if duration_cv <= 0.25:
+                duration_label = "tight"
+            elif duration_cv <= 0.50:
+                duration_label = "moderate"
+            else:
+                duration_label = "wide"
+
+    # 3. High upload cadence on a young channel (<120 days)
+    ch_age = (video_metrics or {}).get("channel_age_days")
+    freq_wk = (repeat_metrics or {}).get("recent_upload_frequency_per_week")
+    vid_cnt = channel.get("video_count")
+    high_cadence_young = False
+    if ch_age is not None and ch_age <= 120:
+        per_day_total = (vid_cnt / max(ch_age, 1)) if isinstance(vid_cnt, int) else 0.0
+        if (freq_wk is not None and freq_wk >= 5.0) or per_day_total >= 0.7:
+            high_cadence_young = True
+
+    # 4. Clip-farm / live-vlog negative signals across channel + sampled videos
+    clip_signals: List[str] = []
+    seen_sig: set[str] = set()
+    for v in videos[:6]:
+        for sig in detect_clip_or_vlog_signals(v, channel):
+            if sig not in seen_sig:
+                seen_sig.add(sig)
+                clip_signals.append(sig)
+    is_clip_or_vlog = len(clip_signals) > 0
+
+    # Auxiliary 0-10 pipeline signal score (separate from 0-65 deterministic breakout score)
+    sig_pts = 0.0
+    sig_pts += min(4.5, title_template_score * 9.0)
+    if duration_label == "tight":
+        sig_pts += 3.0
+    elif duration_label == "moderate":
+        sig_pts += 1.5
+    if high_cadence_young:
+        sig_pts += 2.5
+    if is_clip_or_vlog:
+        sig_pts = max(0.0, sig_pts - 4.0)
+    sig_pts = round(_clamp(sig_pts, 0.0, 10.0), 1)
+
+    return {
+        "title_template_score": title_template_score,
+        "recurring_title_phrases": recurring_phrases,
+        "duration_stddev_seconds": duration_stddev,
+        "duration_cv": duration_cv,
+        "duration_consistency": duration_label,
+        "high_cadence_young_channel": high_cadence_young,
+        "clip_or_vlog_signals": clip_signals[:5],
+        "is_likely_clip_or_vlog": is_clip_or_vlog,
+        "pipeline_signal_score": sig_pts,
+        "note": "Metadata-only structural fingerprint; indicators of templated production, not proof of AI or code.",
+    }
+
+
+def extract_seed_queries(
+    channel: Dict[str, Any],
+    recent_videos: List[Dict[str, Any]],
+    *,
+    content_format: str = "shorts",
+    max_queries: int = 3,
+) -> List[Dict[str, str]]:
+    """Extract 2-3 distinctive micro-niche queries from a seed channel for sibling discovery."""
+    suffix = " #shorts" if content_format == "shorts" else ""
+    candidates: List[str] = []
+
+    # 1. Recurring 2-grams from recent video titles (strongest format signature)
+    fp = analyze_pipeline_fingerprint(channel, recent_videos[0] if recent_videos else {}, recent_videos)
+    for phrase in fp.get("recurring_title_phrases") or []:
+        candidates.append(f"{phrase}{suffix}")
+
+    # 2. Most frequent non-generic video tags across recent uploads
+    tag_counts: Counter[str] = Counter()
+    for v in recent_videos[:15]:
+        for t in v.get("tags") or []:
+            clean = re.sub(r"[^a-zA-Z0-9\u0400-\u04FF\s-]", "", str(t)).strip().lower()
+            if len(clean) >= 3 and clean not in _GENERIC_TITLE_WORDS:
+                tag_counts[clean] += 1
+
+    top_tags = [t for t, _ in tag_counts.most_common(6)]
+    if len(top_tags) >= 2:
+        candidates.append(f"{top_tags[0]} {top_tags[1]}{suffix}")
+    if len(top_tags) >= 3:
+        candidates.append(f"{top_tags[0]} {top_tags[2]}{suffix}")
+    elif len(top_tags) == 1:
+        candidates.append(f"{top_tags[0]}{suffix}")
+
+    # 3. Fallback: top content words from best-performing video title
+    if recent_videos:
+        best = max(recent_videos, key=lambda v: v.get("view_count") or 0)
+        toks = _tokenize_title(best.get("title", ""))
+        if len(toks) >= 2:
+            candidates.append(f"{' '.join(toks[:3])}{suffix}")
+
+    # Deduplicate while preserving priority order
+    seen: set[str] = set()
+    queries: List[Dict[str, str]] = []
+    for q in candidates:
+        norm = " ".join(q.lower().split())
+        if norm and norm not in seen:
+            seen.add(norm)
+            queries.append({"category": "seed_expand", "query": q.strip(), "order": "viewCount"})
+        if len(queries) >= max_queries:
+            break
+    return queries
+
+
 def sort_candidates(
     candidates: List[Dict[str, Any]], preferences: RankingPreferences
 ) -> List[Dict[str, Any]]:
@@ -554,11 +743,13 @@ def sort_candidates(
         score = item.get("deterministic_score", {}).get("deterministic_total", 0.0)
         metrics = item.get("metrics", {})
         repeat = item.get("repeatability") or {}
+        pipeline = item.get("pipeline_signals") or {}
         views = item.get("best_video", {}).get("view_count") or 0
         ratio = metrics.get("views_to_subs_ratio")
         ratio_val = ratio if ratio is not None else -1.0
         avg_day = metrics.get("avg_views_per_day_since_pub") or 0.0
         rep_pts = item.get("deterministic_score", {}).get("breakdown", {}).get("repeatability", 0.0)
+        pipe_pts = pipeline.get("pipeline_signal_score", 0.0)
         is_outlier = 1 if item.get("classification") == "single_viral_outlier" else 0
         outlier_rank = -is_outlier if preferences.penalize_single_outlier else 0
 
@@ -570,6 +761,9 @@ def sort_candidates(
             return (outlier_rank, avg_day, score, views)
         if preferences.sort_by == "repeatability":
             return (outlier_rank, rep_pts, repeat.get("median_recent_views") or 0, score)
+        if preferences.sort_by == "automation_signals":
+            not_clip = 0 if pipeline.get("is_likely_clip_or_vlog") else 1
+            return (outlier_rank, not_clip, round(score + pipe_pts * 2.0, 2), pipe_pts, views)
         return (outlier_rank, score, views, ratio_val)
 
     return sorted(candidates, key=sort_key, reverse=True)

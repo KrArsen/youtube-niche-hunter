@@ -14,7 +14,7 @@ No web app, no database server, no third-party `pip` dependencies, no scraping, 
 
 ## Key Features
 
-- **Breakout Channel Discovery**: Automatic rotating discovery across 14+ visual/procedural/storytelling niches plus exploratory queries (not limited to AI-labeled content), targeted niche search, and direct channel analysis.
+- **AI & Pipeline Fingerprint Detection (v0.2.0)**: Targets hidden AI/faceless archetypes without relying on "AI" keywords, computes zero-quota structural signals (`title_template_score`, duration tightness, young-channel cadence), filters movie-clip/vlog noise (`--exclude-clips-vlogs`), supports two-stage micro-niche cluster expansion (`expand <channel>`), and optional **0-quota** Top-5 thumbnail download (`--fetch-thumbnails`) for visual verification.
 - **Strict Deterministic Filtering**: Enforces exact subscriber bounds, video views, channel age, video publication dates, public video counts, content language, and breakout thresholds in Python before any LLM token is spent. Never silently relaxes strict limits and never treats hidden subscriber counts as zero.
 - **Repeatability vs. Single-Hit Filtering**: Fetches recent uploads only for top shortlisted channels to distinguish repeatable high-performing formats from single viral outliers, emerging breakouts, and established channels.
 - **Transparent Opportunity Score (0–100)**: Combines deterministic quantitative metrics (0–65 pts: breakout 30, recent performance 20, repeatability 15) with qualitative LLM automation evaluation (0–35 pts: automation potential 25, low production complexity 10) and honest confidence labels.
@@ -119,10 +119,12 @@ python3 ~/.claude/skills/youtube-niche/scripts/discover.py check-setup --verify-
 
 ```text
 /youtube-niche
+/youtube-niche ai
 /youtube-niche discover
 /youtube-niche shorts
 /youtube-niche roblox
 /youtube-niche analyze https://www.youtube.com/@handle
+/youtube-niche expand https://www.youtube.com/@handle
 /youtube-niche discover --max-subs 1000
 /youtube-niche shorts --max-subs 5000 --min-views 1000000
 ```

@@ -44,7 +44,7 @@ BUDGET_PRESETS: Dict[str, Dict[str, int]] = {
 }
 
 VALID_FORMATS = ("shorts", "long", "all")
-VALID_MODES = ("discover", "niche", "analyze")
+VALID_MODES = ("discover", "niche", "analyze", "expand")
 VALID_DEPTHS = ("quick", "standard", "deep")
 VALID_PRODUCTION_METHODS = ("any", "ai", "code", "hybrid", "faceless")
 VALID_AUTOMATION_LEVELS = ("any", "medium_or_higher", "high")
@@ -55,6 +55,35 @@ VALID_SORT_MODES = (
     "views",
     "avg_views_per_day",
     "repeatability",
+    "automation_signals",
+)
+
+_CLIP_VLOG_KEYWORDS = (
+    "#movie",
+    "#film",
+    "#moviescene",
+    "#tvshow",
+    "#series",
+    "#netflix",
+    "#reaction",
+    "#duet",
+    "#vlog",
+    "#dailyvlog",
+    "#familyvlog",
+    "#prank",
+    "#podcast",
+    "#interview",
+    "#travelvlog",
+    "#recipe",
+    "#cookingvlog",
+    "#grwm",
+    "#unboxing",
+    "movie clip",
+    "movie scene",
+    "film clip",
+    "reacting to",
+    "fresh prince",
+    "home alone",
 )
 
 _ISO_DURATION_RE = re.compile(
@@ -94,6 +123,7 @@ class StrictFilters:
     min_successful_recent_uploads: Optional[int] = None
     min_median_recent_views: Optional[int] = None
     content_language: Optional[str] = None  # ISO 639-1 e.g. en, ru, es, pt, hi
+    exclude_clips_vlogs: bool = False  # Filter obvious movie/TV clips, reactions, and live vlogs
 
     def validate(self) -> None:
         if self.content_format not in VALID_FORMATS:
@@ -249,9 +279,10 @@ class SearchBudget:
 class SearchConfig:
     """Complete structured search configuration."""
 
-    mode: str = "discover"  # discover | niche | analyze
+    mode: str = "discover"  # discover | niche | analyze | expand
     topic: Optional[str] = None
     channel_target: Optional[str] = None
+    ai_focus: bool = False  # Prioritize hidden AI/faceless/procedural query archetypes
     strict_filters: StrictFilters = field(default_factory=StrictFilters)
     ranking_preferences: RankingPreferences = field(default_factory=RankingPreferences)
     qualitative_filters: QualitativeFilters = field(default_factory=QualitativeFilters)
@@ -262,8 +293,8 @@ class SearchConfig:
             raise ValueError(f"Unsupported mode '{self.mode}'. Expected one of {VALID_MODES}.")
         if self.mode == "niche" and not (self.topic and self.topic.strip()):
             raise ValueError("Topic is required when mode is 'niche'.")
-        if self.mode == "analyze" and not (self.channel_target and self.channel_target.strip()):
-            raise ValueError("channel_target is required when mode is 'analyze'.")
+        if self.mode in ("analyze", "expand") and not (self.channel_target and self.channel_target.strip()):
+            raise ValueError(f"channel_target is required when mode is '{self.mode}'.")
         self.strict_filters.validate()
         self.ranking_preferences.validate()
         self.qualitative_filters.validate()
@@ -278,6 +309,7 @@ class SearchConfig:
             mode=data.get("mode", "discover"),
             topic=data.get("topic"),
             channel_target=data.get("channel_target"),
+            ai_focus=bool(data.get("ai_focus", False)),
             strict_filters=StrictFilters(**(data.get("strict_filters") or {})),
             ranking_preferences=RankingPreferences(**(data.get("ranking_preferences") or {})),
             qualitative_filters=QualitativeFilters(**(data.get("qualitative_filters") or {})),
@@ -292,7 +324,7 @@ class SearchConfig:
         for section in ("strict_filters", "ranking_preferences", "qualitative_filters", "budget"):
             if section in updates and isinstance(updates[section], dict):
                 payload[section].update(updates[section])
-        for top_key in ("mode", "topic", "channel_target"):
+        for top_key in ("mode", "topic", "channel_target", "ai_focus"):
             if top_key in updates:
                 payload[top_key] = updates[top_key]
         return SearchConfig.from_dict(payload)
@@ -303,9 +335,11 @@ class SearchConfig:
         qf = self.qualitative_filters
         return {
             "mode": self.mode,
+            "ai_focus": self.ai_focus,
             "topic": self.topic,
             "channel_target": self.channel_target,
             "format": sf.content_format,
+            "exclude_clips_vlogs": sf.exclude_clips_vlogs,
             "subscribers": {
                 "min": sf.min_subscribers,
                 "max": sf.max_subscribers,
@@ -561,6 +595,23 @@ def compute_channel_creation_window(
 # ---------------------------------------------------------------------------
 
 
+def detect_clip_or_vlog_signals(
+    video: Dict[str, Any], channel: Optional[Dict[str, Any]] = None
+) -> List[str]:
+    """Return deterministic keyword signals indicating movie/TV clips, reactions, or live vlogs."""
+    parts = [
+        str(video.get("title") or ""),
+        str(video.get("description_snippet") or ""),
+        " ".join(f"#{str(t).lstrip('#')}" for t in (video.get("tags") or [])),
+    ]
+    if channel:
+        parts.append(str(channel.get("title") or ""))
+        parts.append(str(channel.get("description_snippet") or ""))
+    blob = " ".join(parts).lower()
+    hits = [kw for kw in _CLIP_VLOG_KEYWORDS if kw in blob]
+    return hits
+
+
 def check_candidate_strict_filters(
     video: Dict[str, Any],
     channel: Dict[str, Any],
@@ -662,6 +713,12 @@ def check_candidate_strict_filters(
             reasons.append("content_language_unknown")
         elif detected_lang != filters.content_language:
             reasons.append(f"content_language_mismatch:{detected_lang}!={filters.content_language}")
+
+    # 7b. Optional movie-clip / live-vlog exclusion
+    if filters.exclude_clips_vlogs:
+        clip_hits = detect_clip_or_vlog_signals(video, channel)
+        if clip_hits:
+            reasons.append(f"clip_or_vlog_excluded:{clip_hits[0]}")
 
     # 8. Breakout performance thresholds (video-level)
     if filters.min_views_to_subs_ratio is not None:
